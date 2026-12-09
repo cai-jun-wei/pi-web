@@ -13,9 +13,9 @@ const { I18nProvider } = await jiti.import("@/hooks/useI18n");
 const { SessionTree, sessionRowTitle } = await jiti.import("./SessionTree.tsx");
 const { buildSessionTree, ROW_SIZES, SIDEBAR_ROW_HEIGHTS } = await jiti.import("@/lib/session-tree.ts");
 const { TOUCH_ROWS_QUERY } = await jiti.import("@/hooks/useIsMobile.ts");
-const source = await readFile(new URL("./SessionTree.tsx", import.meta.url), "utf8");
-const css = await readFile(new URL("../app/sidebar.css", import.meta.url), "utf8");
-const globalCss = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
+const source = (await readFile(new URL("./SessionTree.tsx", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+const css = (await readFile(new URL("../app/sidebar.css", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+const globalCss = (await readFile(new URL("../app/globals.css", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
 
 const h = React.createElement;
 const MINUTE = 60_000;
@@ -194,8 +194,8 @@ test("a group's ⋯ shows its open menu; its + starts a session at once", () => 
 test("an idle session row shows its short time, branch and both actions", () => {
   const root = session("idle", { isWorktree: true, branch: "feat/rows" });
   const html = rowMarkup(render({ rows: [sessionRow(root)] }), "session:group:idle");
-  assert.match(html, /^<div class="session-tree-row session-tree-session" style="top:0;height:28px" data-row-key="session:group:idle" draggable="true">/);
-  // Nothing before the title: it gets the room; the time sits at the right.
+  assert.match(html, /^<div class="session-tree-row session-tree-session" style="top:0;height:24px" data-row-key="session:group:idle" draggable="true">/);
+  // The left gutter reserves the bookmark's place; the time sits at the right.
   // A saved session's title is a real link to it (middle-click, Ctrl/Cmd-click).
   // The branch keeps the upstream icon and type; the tooltip keeps the ⑂ glyph.
   assert.match(html, /<a class="session-tree-main" href="\?session=idle" title="[^"]*"><span class="session-tree-title">first idle<\/span><span class="session-tree-branch"><svg width="10" height="10"[^>]*class="session-tree-branch-icon" aria-hidden="true">[\s\S]*?<\/svg>feat\/rows<\/span><span class="session-tree-meta">5m<\/span><\/a>/);
@@ -203,6 +203,21 @@ test("an idle session row shows its short time, branch and both actions", () => 
   assert.match(html, /class="session-tree-action session-tree-quick-action" aria-label="Archive" title="Archive"/);
   assert.match(html, /class="session-tree-action session-tree-more-action" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-expanded="false"/);
   assert.doesNotMatch(html, /aria-current/);
+});
+
+test("bookmarks stay visible alongside activity in every view on desktop and mobile", () => {
+  for (const layout of ["desktop", "mobile"]) {
+    for (const context of ["group", "recent", "pinned", "archive"]) {
+      const row = sessionRow(session("marked"), { context, status: { bookmarked: true, running: true } });
+      const html = rowMarkup(render({ rows: [row], layout }), row.key);
+      assert.match(html, /<a[^>]*><svg[^>]*class="session-tree-bookmark" role="img" aria-label="Bookmarked">[\s\S]*?<\/svg><span class="session-tree-title">first marked<\/span>/);
+      assert.match(html, /class="session-tree-bookmark"[^>]*><path[^>]*fill="currentColor"/);
+      assert.match(html, /aria-label="Agent running…"/, "the bookmark does not replace activity");
+      const link = html.slice(html.indexOf('<a '), html.indexOf('</a>'));
+      assert.doesNotMatch(link, /<button/, "the marker adds no nested control to the session link");
+    }
+  }
+  assert.doesNotMatch(render({ rows: [sessionRow(session("plain"))] }), /session-tree-bookmark/);
 });
 
 test("a branch chip needs a linked worktree", () => {
@@ -362,7 +377,7 @@ test("the phone layout uses tall rows, keeps ⋯ and drops the archive quick but
   assert.match(html, /^<div class="session-tree is-mobile">/);
   assert.match(rowMarkup(html, "group:/work/app"), /style="top:0;height:44px"/);
   const row = rowMarkup(html, "session:group:m");
-  assert.match(row, /style="top:44px;height:44px"/);
+  assert.match(row, /style="top:44px;height:36px"/);
   assert.match(row, /aria-label="More actions"/);
   assert.doesNotMatch(row, /aria-label="Archive"/);
 });
@@ -489,10 +504,10 @@ test("loading replaces the rows; the empty label shows only without session, gro
 test("only rows near the viewport are mounted, plus the ones that must stay", () => {
   const rows = Array.from({ length: 200 }, (_, index) => sessionRow(session(`s${index}`)));
   const plain = render({ rows });
-  assert.match(plain, /<div class="session-tree-inner" style="height:5600px">/);
+  assert.match(plain, /<div class="session-tree-inner" style="height:4800px">/);
   const keys = renderedKeys(plain);
   // An unmeasured viewport counts as 600px, plus 240px of overscan below.
-  assert.equal(keys.length, Math.ceil((600 + 240) / 28));
+  assert.equal(keys.length, Math.ceil((600 + 240) / 24));
   assert.equal(keys[0], "session:group:s0");
 
   const kept = renderedKeys(render({
@@ -502,7 +517,7 @@ test("only rows near the viewport are mounted, plus the ones that must stay", ()
     confirmDeleteRootId: "s180",
   }));
   assert.deepEqual(kept.slice(-3), ["session:group:s120", "session:group:s150", "session:group:s180"]);
-  assert.match(render({ rows, renamingRootId: "s120" }), /style="top:3360px;height:28px" data-row-key="session:group:s120"/);
+  assert.match(render({ rows, renamingRootId: "s120" }), /style="top:2880px;height:24px" data-row-key="session:group:s120"/);
 });
 
 test("a reveal request keeps its row mounted", () => {
@@ -555,10 +570,10 @@ test("row CSS stays flat, themed and quiet", () => {
   const colors = new Set((css.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).map((color) => color.toLowerCase()));
   for (const color of colors) assert.ok(["#ef4444", "#0891b2", "#d97706", "#f87171", "#fff"].includes(color), `unexpected color ${color}`);
   // Three text colors: content, labels, meta (plus the accent for states,
-  // the errors' --danger and the delete button's white). No mixes of their own.
+  // the bookmark's --warning, errors' --danger and the delete button's white). No mixes of their own.
   const textColors = new Set([...css.matchAll(/(?:^|[\s;{])color: ([^;]+);/g)].map((match) => match[1]));
   for (const color of textColors) {
-    assert.ok(["var(--text)", "var(--text-muted)", "var(--text-dim)", "var(--accent)", "inherit", "var(--danger)", "#fff"].includes(color), `unexpected text color ${color}`);
+    assert.ok(["var(--text)", "var(--text-muted)", "var(--text-dim)", "var(--accent)", "inherit", "var(--danger)", "var(--warning)", "#fff"].includes(color), `unexpected text color ${color}`);
   }
   assert.doesNotMatch(css, /color: color-mix\(in srgb, var\(--text\)/);
 });
@@ -593,8 +608,10 @@ test("two row sizes, each a row height and its button, the same numbers in CSS a
   // The JS query is the CSS one.
   assert.equal(TOUCH_ROWS_QUERY, "(max-width: 640px), (pointer: coarse)");
 
+  // Compact session rows override their buttons; group headers keep regular buttons.
+  assert.match(cssRule(".session-tree-session"), /--row-button: var\(--row-button-compact\);/);
   // A row's buttons: drawn at the size's button, in a hit box 2px larger
-  // on every side; the session list's regular, the file tree's compact.
+  // on every side.
   const shared = css.match(/\.session-tree-action,\s*\.session-tree \.session-tree-group-action,\s*\.file-tree-action,\s*\.file-tree-view-toggle \{([^}]*)\}/);
   assert.ok(shared, "one rule for every row button");
   assert.match(shared[1], /--row-action-size: var\(--row-button\);/);
@@ -641,12 +658,11 @@ test("headers lead with their chevron, and every row's text starts in one column
 
   // No layout overrides these paddings, so phones line up the same way.
   assert.doesNotMatch(css, /\.is-mobile \.session-tree-(?:session|group-toggle|group-empty|more|pinned-toggle|archive-group|footer-button) \{[^}]*padding/);
-  // One rhythm: session rows, every header (a project's, the pinned
-  // section's, a date's, the archive's projects), the empty note and the
-  // footer are the regular size, 28px (44px on touch); "show more" is compact.
-  assert.deepEqual(SIDEBAR_ROW_HEIGHTS.desktop, { "pinned-header": 28, session: 28, "pinned-more": 24, group: 28, "group-more": 24, "group-empty": 28, "recent-header": 28, spacer: 8, "footer-open": 28, "footer-archived": 28, "archive-group": 28 });
+  // Session rows and "show more" are compact; headers and the footer keep the regular size.
+  assert.deepEqual(SIDEBAR_ROW_HEIGHTS.desktop, { "pinned-header": 28, session: 24, "pinned-more": 24, group: 28, "group-more": 24, "group-empty": 28, "recent-header": 28, spacer: 8, "footer-open": 28, "footer-archived": 28, "archive-group": 28 });
   for (const [layout, height] of [["desktop", 28], ["mobile", 44]]) {
-    for (const kind of ["session", "group", "pinned-header", "recent-header", "group-empty", "footer-open", "footer-archived", "archive-group"]) {
+    assert.equal(SIDEBAR_ROW_HEIGHTS[layout].session, ROW_SIZES[layout].compact);
+    for (const kind of ["group", "pinned-header", "recent-header", "group-empty", "footer-open", "footer-archived", "archive-group"]) {
       assert.equal(SIDEBAR_ROW_HEIGHTS[layout][kind], height, `${layout} ${kind}`);
     }
   }

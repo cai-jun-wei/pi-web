@@ -42,6 +42,7 @@ import { useScrollbarVisibility } from "@/hooks/useScrollbarVisibility";
 import type { SidebarMenuAnchor } from "./SidebarMenu";
 import {
   ArchiveIcon,
+  BookmarkIcon,
   BranchIcon,
   ChevronIcon,
   FolderPlusIcon,
@@ -629,7 +630,7 @@ const SessionRowView = memo(function SessionRowView({
   // instead).
   // An archived row shows its family's time like every row, never the archive
   // time: an old session archived today read as "just now" (#1351).
-  // Nothing sits before the title, so it gets the room.
+  // The bookmark sits in the reserved left gutter, keeping titles aligned.
   let meta: ReactNode;
   let metaState = "";
   let metaTitle: string | undefined;
@@ -660,6 +661,7 @@ const SessionRowView = memo(function SessionRowView({
 
   const mainContent = (
     <>
+      {status.bookmarked && <BookmarkIcon filled size={12} className="session-tree-bookmark" label={t("sidebar.bookmarked")} />}
       {forkTitle ? (
         <span className="session-tree-title has-fork-suffix">
           <span className="session-tree-title-base">{forkTitle.base}</span>

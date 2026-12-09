@@ -1,6 +1,6 @@
 // The sidebar's own UI state for sessions and projects: which session families
-// are pinned or archived, which projects are pinned, the order of the project
-// groups, the names the user gave projects, and when sessions were last read
+// are pinned, archived or bookmarked, which projects are pinned, the order of
+// the project groups, the names the user gave projects, and when sessions were last read
 // (each browser's unread markers clear against it). It is pi-web's state,
 // never written into a session's `.jsonl`, so the pi CLI does not see it. The
 // server keeps it in `pi-web-session-state.json` in the agent dir
@@ -36,7 +36,7 @@ export const PROJECT_NAMES_MAX_BYTES = 256 * 1024;
 export const MAX_READ_AT_ENTRIES = 2000;
 
 /** Epoch ms, keyed by the FAMILY ROOT session id. */
-export interface SessionUiFamilyState { pinnedAt?: number; archivedAt?: number }
+export interface SessionUiFamilyState { pinnedAt?: number; archivedAt?: number; bookmarkedAt?: number }
 /** Keyed by projectKey (`workspaceKeyOf`). */
 export interface SessionUiProjectState { pinnedAt: number; root: string }
 export interface SessionUiState {
@@ -68,13 +68,14 @@ export interface SessionUiState {
 }
 /** Where a moved project goes, next to its anchor. */
 export type ProjectMovePosition = "before" | "after";
-/** One family's flags before a change, for undo; null = absent. */
+/** One family's pin/archive flags before a change, for undo; null = absent. Bookmarks are independent. */
 export interface SessionUiFlagsSnapshot { id: string; pinnedAt: number | null; archivedAt: number | null }
 
 export type SessionUiStateRequest =
   | { action: "set"; ids: string[]; pinned: boolean }
   | { action: "set"; ids: string[]; archived: boolean }
-  /** Undo: writes back exact prior values (null = absent). */
+  | { action: "set"; ids: string[]; bookmarked: boolean }
+  /** Undo: writes back exact prior pin/archive values (null = absent), preserving bookmarks. */
   | { action: "restore"; entries: SessionUiFlagsSnapshot[] }
   | { action: "pin-project"; projectKey: string; root: string; pinned: boolean }
   /** New projects, top first: the ones `projectOrder` lacks go in front of it. Never pushes a key out. */
@@ -201,7 +202,8 @@ function normalizeFamily(value: unknown): SessionUiFamilyState | null {
   const family: SessionUiFamilyState = {};
   if (isTimestamp(value.pinnedAt)) family.pinnedAt = value.pinnedAt;
   if (isTimestamp(value.archivedAt)) family.archivedAt = value.archivedAt;
-  return family.pinnedAt === undefined && family.archivedAt === undefined ? null : family;
+  if (isTimestamp(value.bookmarkedAt)) family.bookmarkedAt = value.bookmarkedAt;
+  return Object.keys(family).length === 0 ? null : family;
 }
 
 function normalizeProject(value: unknown): SessionUiProjectState | null {
@@ -327,17 +329,20 @@ export function parseSessionUiStateRequest(body: unknown): ParseResult {
   if (!isPlainObject(body)) return { ok: false, error: "Expected a JSON object" };
   switch (body.action) {
     case "set": {
-      const hasPinned = hasOwn(body, "pinned");
-      if (hasPinned === hasOwn(body, "archived")) return { ok: false, error: "Send exactly one of pinned or archived" };
-      const value = hasPinned ? body.pinned : body.archived;
-      if (typeof value !== "boolean") return { ok: false, error: `${hasPinned ? "pinned" : "archived"} must be a boolean` };
+      const flags = ["pinned", "archived", "bookmarked"].filter((key) => hasOwn(body, key));
+      if (flags.length !== 1) return { ok: false, error: "Send exactly one of pinned, archived or bookmarked" };
+      const flag = flags[0];
+      const value = body[flag];
+      if (typeof value !== "boolean") return { ok: false, error: `${flag} must be a boolean` };
       const ids = parseIds(body.ids);
       if (!ids.ok) return ids;
       return {
         ok: true,
-        request: hasPinned
+        request: flag === "pinned"
           ? { action: "set", ids: ids.ids, pinned: value }
-          : { action: "set", ids: ids.ids, archived: value },
+          : flag === "archived"
+            ? { action: "set", ids: ids.ids, archived: value }
+            : { action: "set", ids: ids.ids, bookmarked: value },
       };
     }
     case "restore": {
@@ -409,13 +414,13 @@ export function parseSessionUiStateRequest(body: unknown): ParseResult {
 }
 
 function sameFamily(a: SessionUiFamilyState | undefined, b: SessionUiFamilyState): boolean {
-  return a?.pinnedAt === b.pinnedAt && a?.archivedAt === b.archivedAt;
+  return a?.pinnedAt === b.pinnedAt && a?.archivedAt === b.archivedAt && a?.bookmarkedAt === b.bookmarkedAt;
 }
 
 /** Stores `next` for `id` (an empty entry is removed) and says whether that changed anything. */
 function writeFamily(sessions: Record<string, SessionUiFamilyState>, id: string, next: SessionUiFamilyState): boolean {
   const previous = hasOwn(sessions, id) ? sessions[id] : undefined;
-  const empty = next.pinnedAt === undefined && next.archivedAt === undefined;
+  const empty = Object.keys(next).length === 0;
   if (empty) {
     if (!previous) return false;
     delete sessions[id];
@@ -432,6 +437,11 @@ function nextFamily(
   now: number,
 ): SessionUiFamilyState {
   const next: SessionUiFamilyState = { ...previous };
+  if ("bookmarked" in request) {
+    if (request.bookmarked) next.bookmarkedAt ??= now;
+    else delete next.bookmarkedAt;
+    return next;
+  }
   if ("pinned" in request) {
     if (!request.pinned) {
       delete next.pinnedAt;
@@ -606,7 +616,12 @@ export function applySessionUiStateRequest(
       break;
     case "restore":
       for (const entry of request.entries) {
-        const family: SessionUiFamilyState = {};
+        // Archive Undo restores only pin/archive flags, preserving any bookmark
+        // added or removed since the snapshot (including in another browser).
+        const previous = hasOwn(next.sessions, entry.id) ? next.sessions[entry.id] : undefined;
+        const family: SessionUiFamilyState = { ...previous };
+        delete family.pinnedAt;
+        delete family.archivedAt;
         if (entry.pinnedAt !== null) family.pinnedAt = entry.pinnedAt;
         if (entry.archivedAt !== null) family.archivedAt = entry.archivedAt;
         if (writeFamily(next.sessions, entry.id, family)) changed = true;

@@ -131,6 +131,7 @@ import { menuFocusReturnTarget, SidebarMenu, SidebarMenuQuestion, type SidebarMe
 import { SidebarToast, type SidebarToastAction, type SidebarToastData } from "./SidebarToast";
 import {
   ArchiveIcon,
+  BookmarkIcon,
   ChangesIcon,
   CheckIcon,
   ChevronIcon,
@@ -362,6 +363,8 @@ const MENU_ICONS: Record<SidebarMenuIcon, ReactNode> = {
   message: <MessageIcon />,
   pin: <PinIcon />,
   "pin-off": <PinOffIcon />,
+  bookmark: <BookmarkIcon />,
+  "bookmark-filled": <BookmarkIcon filled className="sidebar-bookmark-filled" />,
   pencil: <PencilIcon />,
   fork: <ForkIcon />,
   "dot-outline": <DotOutlineIcon />,
@@ -2019,6 +2022,10 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
       case "insert-into-chat": onInsertSessionReference?.(family.root); break;
       case "pin": setFamilyPinned(family, true); break;
       case "unpin": setFamilyPinned(family, false); break;
+      case "bookmark":
+      case "unbookmark":
+        void applyUiState({ action: "set", ids: [family.root.id], bookmarked: id === "bookmark" });
+        break;
       case "rename": startRename(family); break;
       case "fork": void forkFamily(row); break;
       case "mark-read": markFamilyRead(family, true); break;

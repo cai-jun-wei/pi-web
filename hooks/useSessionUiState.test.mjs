@@ -78,6 +78,36 @@ test("a failed first GET settles loaded but not synced; a write response syncs i
   assert.deepEqual(requests.map(({ method }) => method), ["GET", "POST", "POST", "GET", "GET"]);
 });
 
+test("bookmarks update optimistically, roll back on refusal and arrive from another browser", async () => {
+  answers.push(served(uiState(1)));
+  const hook = render();
+  await settle(hook);
+  answers.push(served(uiState(2, { sessions: { a: { bookmarkedAt: 42 } } })));
+  const add = hook.result.apply({ action: "set", ids: ["a"], bookmarked: true });
+  hook.flush();
+  assert.equal(typeof hook.result.state.sessions.a.bookmarkedAt, "number");
+  assert.equal(await add, true);
+  hook.flush();
+  assert.equal(hook.result.state.sessions.a.bookmarkedAt, 42);
+
+  answers.push(refused(409, "locked"), served(uiState(2, { sessions: { a: { bookmarkedAt: 42 } } })));
+  const remove = hook.result.apply({ action: "set", ids: ["a"], bookmarked: false });
+  hook.flush();
+  assert.equal(hook.result.state.sessions.a, undefined);
+  assert.equal(await remove, false);
+  await settle(hook);
+  assert.equal(hook.result.state.sessions.a.bookmarkedAt, 42, "failed removal restores the server state");
+
+  answers.push(served(uiState(3)));
+  hook.result.noteRevision(3);
+  await settle(hook);
+  assert.deepEqual(hook.result.state.sessions, {}, "another browser's removal arrives through the revision poll");
+  assert.deepEqual(requests.filter((entry) => entry.method === "POST").map((entry) => entry.body), [
+    { action: "set", ids: ["a"], bookmarked: true },
+    { action: "set", ids: ["a"], bookmarked: false },
+  ]);
+});
+
 test("a successful first GET sets loaded and synced together and adopts the server's state", async () => {
   answers.push(served(uiState(2, { projectOrder: ["/b", "/a"] })));
   const hook = render();

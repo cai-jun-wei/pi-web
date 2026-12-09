@@ -26,6 +26,8 @@ export type SessionMenuActionId =
   | "insert-into-chat"
   | "pin"
   | "unpin"
+  | "bookmark"
+  | "unbookmark"
   | "rename"
   | "fork"
   | "mark-read"
@@ -50,10 +52,12 @@ export function sessionMenuEntries(
 ): SessionMenuEntry[] {
   if (status.transient) return [];
   const openNewTab: SessionMenuEntry = { kind: "action", id: "open-new-tab", shortcut: "T" };
+  const bookmark: SessionMenuEntry = { kind: "action", id: status.bookmarked ? "unbookmark" : "bookmark", shortcut: "B" };
   if (context === "archive") {
     return [
       { kind: "action", id: "unarchive", shortcut: "A" },
       { kind: "action", id: "pin", shortcut: "P" },
+      bookmark,
       { kind: "action", id: "rename", shortcut: "R" },
       { kind: "action", id: "fork", shortcut: "F" },
       { kind: "action", id: "insert-into-chat", shortcut: "I" },
@@ -64,6 +68,7 @@ export function sessionMenuEntries(
   }
   return [
     { kind: "action", id: context === "pinned" ? "unpin" : "pin", shortcut: "P" },
+    bookmark,
     { kind: "action", id: "rename", shortcut: "R" },
     { kind: "action", id: "fork", shortcut: "F" },
     { kind: "action", id: status.unread ? "mark-read" : "mark-unread", shortcut: "U" },

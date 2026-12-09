@@ -68,6 +68,10 @@ export function RestoreIcon(props: SidebarIconProps) {
   );
 }
 
+export function BookmarkIcon({ filled = false, ...props }: SidebarIconProps & { filled?: boolean }) {
+  return <SidebarIcon {...props}><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z" fill={filled ? "currentColor" : "none"} /></SidebarIcon>;
+}
+
 export function PinIcon(props: SidebarIconProps) {
   return (
     <SidebarIcon {...props}>

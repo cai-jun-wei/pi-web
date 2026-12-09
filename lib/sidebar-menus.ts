@@ -19,6 +19,8 @@ export type SidebarMenuIcon =
   | "message"
   | "pin"
   | "pin-off"
+  | "bookmark"
+  | "bookmark-filled"
   | "pencil"
   | "fork"
   | "dot-outline"
@@ -62,6 +64,8 @@ const SESSION_ACTION_LABEL_KEYS: Record<SessionMenuActionId, MessageKey> = {
   "insert-into-chat": "sidebar.insertIntoChat",
   pin: "sidebar.pin",
   unpin: "sidebar.unpin",
+  bookmark: "sidebar.bookmark",
+  unbookmark: "sidebar.unbookmark",
   rename: "sidebar.rename",
   fork: "sidebar.fork",
   "mark-read": "sidebar.markRead",
@@ -76,6 +80,8 @@ const SESSION_ACTION_ICONS: Record<SessionMenuActionId, SidebarMenuIcon> = {
   "insert-into-chat": "message",
   pin: "pin",
   unpin: "pin-off",
+  bookmark: "bookmark",
+  unbookmark: "bookmark-filled",
   rename: "pencil",
   fork: "fork",
   "mark-read": "dot-outline",
