@@ -57,6 +57,8 @@ const nextConfig: NextConfig = {
   // loopback and the RFC1918 LAN ranges so the dev server stays reachable
   // from other machines on the same LAN.
   allowedDevOrigins: [
+    "pi-web.caijunwei.me",
+    "8.138.122.235",
     "127.0.0.1",
     "10.*.*.*",
     // 172.16.0.0/12
