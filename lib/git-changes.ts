@@ -41,6 +41,7 @@ async function git(
 ): Promise<string> {
   const { stdout } = await execFileAsync("git", ["-C", cwd, ...READ_ONLY_GIT_CONFIG, ...args], {
     timeout: GIT_TIMEOUT_MS,
+    windowsHide: true,
     maxBuffer,
     env: readOnlyGitEnvironment(),
     signal,

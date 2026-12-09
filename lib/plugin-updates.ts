@@ -106,6 +106,7 @@ async function runCommand(
     cwd: options.cwd,
     env: updateCheckEnvironment(options.env),
     encoding: "utf8",
+    windowsHide: true,
     timeout: 10_000,
   });
   return stdout;

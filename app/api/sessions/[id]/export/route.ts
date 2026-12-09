@@ -72,6 +72,7 @@ async function exportSession(filePath: string, outputPath: string): Promise<void
   if (cliPath) {
     await execFileAsync(process.execPath, [cliPath, "--export", filePath, outputPath], {
       cwd: process.cwd(),
+      windowsHide: true,
       timeout: 30_000,
       env: {
         ...process.env,
