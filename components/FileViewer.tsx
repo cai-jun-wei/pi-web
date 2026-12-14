@@ -5,7 +5,7 @@ import type { SyntaxHighlighterProps } from "react-syntax-highlighter";
 import SyntaxHighlighter from "react-syntax-highlighter/dist/esm/prism-light";
 import renderSyntaxNode from "react-syntax-highlighter/dist/esm/create-element";
 import { vs } from "react-syntax-highlighter/dist/cjs/styles/prism";
-import { vscDarkPlus } from "react-syntax-highlighter/dist/cjs/styles/prism";
+import { darkCodeTheme } from "@/lib/code-theme";
 import ReactMarkdown, { type Components } from "react-markdown";
 import { useTheme } from "@/hooks/useTheme";
 import { usePrismLanguage } from "@/hooks/usePrismLanguages";
@@ -115,19 +115,6 @@ const DISPLAY_MODE_LABELS: Record<DisplayMode, string> = {
   preview: "Preview",
   diff: "Diff",
 };
-
-// Prism's light theme colors <pre> with backgroundColor, its dark theme with
-// the background shorthand. The source view sets backgroundColor itself and the
-// dark theme's shorthand is dropped, as CodeBlock does: a theme switch then never
-// makes React remove one beside the other (it warned, and the view lost its
-// background).
-const fileViewerDarkTheme = {
-  ...vscDarkPlus,
-  'pre[class*="language-"]': {
-    ...vscDarkPlus['pre[class*="language-"]'],
-  },
-};
-delete fileViewerDarkTheme['pre[class*="language-"]'].background;
 
 type SourceCodeRendererProps = Parameters<NonNullable<SyntaxHighlighterProps["renderer"]>>[0] & {
   wrapLines: boolean;
@@ -273,7 +260,7 @@ export function highlightedSourceView({ content, language, prismReady, isDark, w
     <SyntaxHighlighter
       className={wrapLines ? "file-source-view is-wrapped" : "file-source-view"}
       language={language === "text" || !prismReady ? "plaintext" : language}
-      style={isDark ? fileViewerDarkTheme : vs}
+      style={isDark ? darkCodeTheme : vs}
       showLineNumbers
       lineNumberStyle={{
         ...FILE_PINNED_LINE_NUMBER_STYLE,
@@ -408,7 +395,7 @@ const DiffLineCode = memo(function DiffLineCode({
   return (
     <SyntaxHighlighter
       language={language}
-      style={isDark ? fileViewerDarkTheme : vs}
+      style={isDark ? darkCodeTheme : vs}
       showLineNumbers={false}
       wrapLongLines={wrapLines}
       PreTag="span"

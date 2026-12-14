@@ -1,6 +1,5 @@
-// Settings shows these as swatches: System, the light row, the dark row, then a row of three:
-// the high-contrast pair and Zenburn.
-// The rows line up by hue: each light theme sits above its dark counterpart; Rose and Slate have none.
+// Settings shows System, five light themes, five dark themes, then two rows of wide presets.
+// The light and dark rows line up by hue; Rose and Slate have no counterpart.
 export const THEME_OPTIONS = [
   { id: "auto", label: "settings.themeSystem", scheme: null },
   { id: "light", label: "settings.themeLight", scheme: "light" },
@@ -16,6 +15,7 @@ export const THEME_OPTIONS = [
   { id: "contrast-light", label: "settings.themeContrastLight", scheme: "light" },
   { id: "contrast-dark", label: "settings.themeContrastDark", scheme: "dark" },
   { id: "zenburn", label: "settings.themeZenburn", scheme: "dark" },
+  { id: "intellij", label: "settings.themeIntelliJ", scheme: "dark" },
 ] as const;
 
 export type ThemePreference = (typeof THEME_OPTIONS)[number]["id"];

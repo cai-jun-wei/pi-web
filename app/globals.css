@@ -319,6 +319,46 @@ html[data-theme="zenburn"],
   --warning: #dfaf8f;
 }
 
+/* IntelliJ IDEA's New UI Dark palette: expUI_dark.theme.json and
+   expUI_darkScheme.xml from IDEA 2026.3. Blue11 and Gray10 keep small text
+   readable on the Blue2 selection; comments use Gray9 for the same reason. */
+html[data-theme="intellij"],
+[data-theme="intellij"] {
+  color-scheme: dark;
+  --bg: #1e1f22;
+  --bg-panel: #2b2d30;
+  --bg-hover: #393b40;
+  --bg-selected: #2e436e;
+  --border: #43454a;
+  --text: #dfe1e5;
+  --text-muted: #ced0d6;
+  --text-dim: #b4b8bf;
+  --accent: #99bbff;
+  --accent-hover: #b5ceff;
+  --accent-contrast: #1e1f22;
+  --user-bg: #25324d;
+  --user-border: #35538f;
+  --assistant-bg: #1e1f22;
+  --tool-bg: #26282c;
+  --bg-subtle: rgba(180,184,191,0.06);
+  --danger: #f2b1aa;
+  --warning: #f2c55c;
+  --success: #a0dba5;
+  --code-text: #bcbec4;
+  --code-comment: #9da0a8;
+  --code-keyword: #cf8e6d;
+  --code-string: #6aab73;
+  --code-number: #2aacb8;
+  --code-function: #56a8f5;
+  --code-property: #c77dbb;
+  --code-metadata: #b3ae60;
+}
+
+html[data-theme="intellij"] ::selection {
+  color: var(--text);
+  background: var(--bg-selected);
+}
+
 /* WebKit reports dvh/innerHeight without the status-bar strip for installed
    home-screen apps even though the layout still starts at the screen's top.
    In standalone mode there is no browser toolbar to make vh unstable, and vh
