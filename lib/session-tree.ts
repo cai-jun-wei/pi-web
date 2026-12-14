@@ -37,28 +37,28 @@ export type SidebarRowKind =
   | "recent-header" | "spacer" | "footer-open" | "footer-archived" | "archive-group";
 
 /**
- * The sidebar's two row sizes, app/globals.css's --row-height and
- * --row-height-compact ("mobile" is the touch layout: a phone or a coarse
- * pointer, the CSS tokens' query).
+ * The sidebar's regular, compact and session row sizes in app/globals.css
+ * ("mobile" is the touch layout: a phone or a coarse pointer, the CSS
+ * tokens' query).
  */
-export const ROW_SIZES: Record<SidebarLayout, { regular: number; compact: number }> = {
-  desktop: { regular: 28, compact: 24 },
-  mobile: { regular: 44, compact: 36 },
+export const ROW_SIZES: Record<SidebarLayout, { regular: number; compact: number; session: number }> = {
+  desktop: { regular: 28, compact: 24, session: 20 },
+  mobile: { regular: 44, compact: 36, session: 36 },
 };
 
-function rowHeightsFor({ regular, compact }: { regular: number; compact: number }): Record<SidebarRowKind, number> {
-  return { "pinned-header": regular, session: compact, "pinned-more": compact, group: regular, "group-more": compact, "group-empty": regular, "recent-header": regular, spacer: 8, "footer-open": regular, "footer-archived": regular, "archive-group": regular };
+function rowHeightsFor({ regular, compact, session }: { regular: number; compact: number; session: number }, group = regular): Record<SidebarRowKind, number> {
+  return { "pinned-header": regular, session, "pinned-more": compact, group, "group-more": compact, "group-empty": regular, "recent-header": regular, spacer: 8, "footer-open": regular, "footer-archived": regular, "archive-group": group };
 }
 
 /**
- * Per-kind row heights: one rhythm. Session rows and "show more" are compact.
- * The section headers (a project's, the pinned section's, a date's, the
- * archive's projects), the empty group's note and the footer use the regular size. A
+ * Per-kind row heights. Sessions use their own dense size; "show more" is compact.
+ * Project headers are 2px taller than sessions on desktop and regular on touch. Other
+ * section headers, the empty group's note and the footer use the regular size. A
  * spacer opens the list and parts the pinned section from the groups, one
  * group from the next and the groups from the footer.
  */
 export const SIDEBAR_ROW_HEIGHTS: Record<SidebarLayout, Record<SidebarRowKind, number>> = {
-  desktop: rowHeightsFor(ROW_SIZES.desktop),
+  desktop: rowHeightsFor(ROW_SIZES.desktop, ROW_SIZES.desktop.session + 2),
   mobile: rowHeightsFor(ROW_SIZES.mobile),
 };
 export const GROUP_VISIBLE_LIMIT = 6;
@@ -83,14 +83,14 @@ export type SidebarRow =
   | { kind: "pinned-header"; key: "pinned-header"; count: number; collapsed: boolean; running: number; awaiting: number; unread: number }
   | { kind: "session"; key: string; family: SessionFamily; context: SessionRowContext; project: SidebarProject; status: SidebarFamilyStatus }
   | { kind: "pinned-more"; key: "pinned-more"; hidden: number; canShowLess: boolean; nextShown: number }
-  | { kind: "group"; key: string; project: SidebarProject; expanded: boolean; running: number; awaiting: number; unread: number }
+  | { kind: "group"; key: string; project: SidebarProject; expanded: boolean; running: number; awaiting: number; unread: number; bookmarked: number }
   | { kind: "group-more"; key: string; projectKey: string; hidden: number; canShowLess: boolean; nextShown: number }
   | { kind: "group-empty"; key: string; project: SidebarProject }
   | { kind: "recent-header"; key: `recent:${RecentSection}`; section: RecentSection; count: number; collapsed: boolean; running: number; awaiting: number; unread: number }
   | { kind: "spacer"; key: "top-spacer" | "pinned-spacer" | "footer-spacer" | `group-spacer:${string}` | `recent-spacer:${RecentSection}`; height?: number }
   | { kind: "footer-open"; key: "footer-open" }
   | { kind: "footer-archived"; key: "footer-archived"; count: number }
-  | { kind: "archive-group"; key: string; project: SidebarProject; count: number; expanded: boolean };
+  | { kind: "archive-group"; key: string; project: SidebarProject; count: number; expanded: boolean; bookmarked: number };
 
 export interface SessionTreeInput {
   /** The full catalog (allSessions), subagents included. */
@@ -277,6 +277,10 @@ export function forgetKeptOpenGroups(keptOpen: ReadonlySet<string>, keys: readon
   return next;
 }
 
+function isFamilyBookmarked(family: SessionFamily, state: SessionUiState): boolean {
+  return family.root.transient !== true && finiteNumber(familyEntry(state, family.root.id)?.bookmarkedAt) !== null;
+}
+
 function familyStatus(family: SessionFamily, input: FamilyFlagsInput): SidebarFamilyStatus {
   return {
     running: anyMemberIn(family, input.runningIds),
@@ -284,7 +288,7 @@ function familyStatus(family: SessionFamily, input: FamilyFlagsInput): SidebarFa
     unread: anyMemberIn(family, input.unreadIds),
     selected: isMember(family, input.selectedSessionId),
     transient: family.root.transient === true,
-    bookmarked: family.root.transient !== true && finiteNumber(familyEntry(input.uiState, family.root.id)?.bookmarkedAt) !== null,
+    bookmarked: isFamilyBookmarked(family, input.uiState),
   };
 }
 
@@ -609,7 +613,8 @@ export function buildSessionTree(input: SessionTreeInput): SessionTreeModel {
     const groupFamilies = projectFamilies.get(project.key) ?? [];
     const expanded = isGroupExpanded(project, input.groupExpansion);
     const { running, awaiting, unread } = activityCounts(groupFamilies, input);
-    rows.push({ kind: "group", key: `group:${project.key}`, project, expanded, running, awaiting, unread });
+    const bookmarked = groupFamilies.filter((family) => isFamilyBookmarked(family, uiState)).length;
+    rows.push({ kind: "group", key: `group:${project.key}`, project, expanded, running, awaiting, unread, bookmarked });
 
     if (expanded) {
       if (groupFamilies.length === 0) {
@@ -738,7 +743,8 @@ export function buildArchiveRows(
   for (const { key, group } of ordered) {
     const project = resolver.get(key);
     const expanded = !input.collapsed?.has(key);
-    rows.push({ kind: "archive-group", key: `archive:${key}`, project, count: group.families.length, expanded });
+    const bookmarked = group.families.filter(({ family }) => isFamilyBookmarked(family, uiState)).length;
+    rows.push({ kind: "archive-group", key: `archive:${key}`, project, count: group.families.length, expanded, bookmarked });
     if (!expanded) continue;
     const families = group.families
       .map((entry, index) => ({ ...entry, index }))

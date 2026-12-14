@@ -1442,20 +1442,24 @@ button.extension-widget-trigger:focus-visible {
    share one height, so they read as one bar. A phone or touch screen gets a
    finger's 44px; its icon buttons stay square.
 
-   The sidebar's lists have two row sizes, each a row height and the button
-   drawn in it. Regular: session rows, every header of the session list, the
-   files section's header row. Compact: the file tree, the changes list,
-   "show more". A row button's hit box is its drawn size plus 2px on every
-   side (the whole row on a desktop); on touch the buttons are a finger's
-   32px in either size, only the rows differ. The session list's heights
-   are these numbers in JS too (ROW_SIZES, lib/session-tree.ts), switched
-   by the same query (useTouchRows, hooks/useIsMobile.ts). */
+   The sidebar's lists have regular, compact and session row sizes, each
+   a row height and the button drawn in it. Regular: section headers and
+   the files section's header row. Compact: the file tree, the changes
+   list and "show more". Project headers are 2px taller than session rows
+   on desktop and use the regular height on touch.
+   A row button's hit box is its drawn size plus 2px on every side (the
+   whole row on a desktop); on touch the buttons are a finger's 32px in
+   every size. The session list's heights are these numbers in JS too
+   (ROW_SIZES, lib/session-tree.ts), switched by the same query
+   (useTouchRows, hooks/useIsMobile.ts). */
 :root {
   --top-bar-height: 36px;
   --row-height: 28px;
   --row-button: 24px;
   --row-height-compact: 24px;
   --row-button-compact: 20px;
+  --row-height-session: 20px;
+  --row-button-session: 16px;
 }
 @media (max-width: 640px), (pointer: coarse) {
   :root {
@@ -1464,6 +1468,8 @@ button.extension-widget-trigger:focus-visible {
     --row-button: 32px;
     --row-height-compact: 36px;
     --row-button-compact: 32px;
+    --row-height-session: 36px;
+    --row-button-session: 32px;
   }
 }
 

@@ -187,7 +187,7 @@
    group's summary's edge (no gap before the actions while they are hidden:
    each shown action brings its own). */
 .session-tree-session {
-  --row-button: var(--row-button-compact);
+  --row-button: var(--row-button-session);
   right: var(--session-tree-inset-right);
   left: var(--session-tree-inset-left);
   padding: 0 4px 0 20px;
@@ -222,7 +222,7 @@
 /* The selected row's mark, the tree's one use of the accent: a bar on the
    box's left edge, before the chevron column, so it is found at a glance
    even where --bg-selected is faint. The row (absolutely positioned) is its
-   containing block; inset from the top and bottom (a 14px bar on a 24px
+   containing block; inset from the top and bottom (a 10px bar on a 20px
    row, 20px on a phone's 36px), the row's rounded corners never clip it.
    A delete confirmation's red frame stands alone. */
 .session-tree-session.is-selected:not(.is-confirming)::before {
@@ -256,7 +256,7 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
   height: 100%;
   padding: 0;
@@ -341,6 +341,7 @@ a.session-tree-main {
 }
 
 .session-tree-bookmark,
+.session-tree-summary-bookmarked svg,
 .sidebar-bookmark-filled {
   color: var(--warning);
 }
@@ -670,6 +671,7 @@ a.session-tree-main {
    touch-action stays as it is, so a swipe that starts on a header still
    scrolls the list. */
 .session-tree-group {
+  --row-button: min(var(--row-button-compact), calc(var(--row-button-session) + 2px));
   right: var(--session-tree-inset-right);
   left: var(--session-tree-inset-left);
   gap: 2px;
@@ -803,7 +805,8 @@ a.session-tree-main {
 
 .session-tree-summary-running,
 .session-tree-summary-awaiting,
-.session-tree-summary-unread {
+.session-tree-summary-unread,
+.session-tree-summary-bookmarked {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -869,6 +872,12 @@ a.session-tree-main {
   .session-tree.is-mobile .session-tree-group:focus-within .session-tree-summary {
     display: flex;
   }
+}
+
+/* A click leaves the pointer over the folded header. Keep bookmark counts
+   visible alongside its actions on hover, focus and while its menu is open. */
+.session-tree-group .session-tree-summary.has-bookmarks {
+  display: flex;
 }
 
 /* Sized as a session row's buttons (above); always laid out, the group's

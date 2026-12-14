@@ -867,14 +867,15 @@ export function DeleteConfirm({
 }
 
 /**
- * Spinner + count, amber dot + count (awaiting input) and dot + count; the
- * label carries the count for screen readers. Also a project's badge in the
- * project menus (ProjectWorktreePicker), which counts no awaiting.
+ * Spinner + count, amber dot + count (awaiting input), dot + count and
+ * bookmark + count; the label carries the count for screen readers. Also a
+ * project's badge in the project menus (ProjectWorktreePicker), which counts
+ * no awaiting or bookmarks.
  */
-export function ActivitySummary({ running, awaiting = 0, unread, t }: { running: number; awaiting?: number; unread: number; t: Translate }) {
-  if (running === 0 && awaiting === 0 && unread === 0) return null;
+export function ActivitySummary({ running, awaiting = 0, unread, bookmarked = 0, t }: { running: number; awaiting?: number; unread: number; bookmarked?: number; t: Translate }) {
+  if (running === 0 && awaiting === 0 && unread === 0 && bookmarked === 0) return null;
   return (
-    <span className="session-tree-summary">
+    <span className={`session-tree-summary${bookmarked > 0 ? " has-bookmarks" : ""}`}>
       {running > 0 && (
         <span
           className="session-tree-summary-running"
@@ -906,6 +907,17 @@ export function ActivitySummary({ running, awaiting = 0, unread, t }: { running:
         >
           <span className="session-tree-summary-dot" />
           {unread}
+        </span>
+      )}
+      {bookmarked > 0 && (
+        <span
+          className="session-tree-summary-bookmarked"
+          role="img"
+          title={`${t("sidebar.bookmarked")} (${bookmarked})`}
+          aria-label={`${t("sidebar.bookmarked")} (${bookmarked})`}
+        >
+          <BookmarkIcon filled size={12} />
+          {bookmarked}
         </span>
       )}
     </span>
@@ -997,7 +1009,7 @@ const GroupRowView = memo(function GroupRowView({
         <ChevronIcon size={12} strokeWidth={3} className={`session-tree-chevron${expanded ? " is-open" : ""}`} />
         <span className="session-tree-group-name">{project.name}</span>
         {project.pinned && <PinIcon size={10} className="session-tree-group-pin" label={t("sidebar.pinnedProject")} />}
-        {!expanded && <ActivitySummary running={row.running} awaiting={row.awaiting} unread={row.unread} t={t} />}
+        {!expanded && <ActivitySummary running={row.running} awaiting={row.awaiting} unread={row.unread} bookmarked={row.bookmarked} t={t} />}
       </button>
       <span className="session-tree-group-actions">
         <button
@@ -1208,6 +1220,7 @@ const ArchiveGroupRowView = memo(function ArchiveGroupRowView({
         <ChevronIcon size={12} strokeWidth={3} className={`session-tree-chevron${expanded ? " is-open" : ""}`} />
         <span className="session-tree-group-name">{project.name}</span>
         <span className="session-tree-archive-group-count">· {row.count}</span>
+        {!expanded && <ActivitySummary running={0} unread={0} bookmarked={row.bookmarked} t={t} />}
       </button>
       <span className="session-tree-group-actions">
         <button
