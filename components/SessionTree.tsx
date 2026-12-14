@@ -322,7 +322,7 @@ export function SessionTree(props: SessionTreeProps): ReactNode {
 
   // "Show more" / "show less" change the rows under the pointer. After "show
   // less" the list can shrink by hundreds of pixels, and after a keyboard
-  // "show more" the focused button moves 20 rows down: either way the more
+  // "show more" the focused button moves 5 rows down: either way the more
   // row is scrolled back into view. The button a keyboard user was on may be
   // the one that disappears (the last "show more", any "show less"), or the
   // whole row may go; focus then moves to what remains of the row, else to

@@ -64,7 +64,7 @@ export const SIDEBAR_ROW_HEIGHTS: Record<SidebarLayout, Record<SidebarRowKind, n
 export const GROUP_VISIBLE_LIMIT = 6;
 export const PINNED_VISIBLE_LIMIT = 8;
 /** How many more families each "show more" click reveals. */
-export const SHOW_MORE_STEP = 20;
+export const SHOW_MORE_STEP = 5;
 /** `moreShown` entry for the pinned section's "show more". */
 export const PINNED_MORE_KEY = "pinned";
 
