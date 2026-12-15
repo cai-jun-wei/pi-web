@@ -372,7 +372,7 @@ function diffLines(patch: string): Array<DiffLine | DiffGap> {
 // row itself; this only colors the code tokens, with no <pre> wrapper so the
 // inline flow layout stays intact. The theme's <pre> rules (vs draws a border,
 // both set `white-space: pre` and their own font) would land on the wrapper
-// span: they are reset so the row keeps its 20.8px line box. The code span's
+// span: they are reset so the row keeps its shared line box. The code span's
 // `white-space` is the highlighter's own (`wrapLongLines`), so the wrap toggle
 // reaches it as a prop. Memoized: a render of the view for any other reason
 // reuses each line's tokens instead of running Prism on every line again.

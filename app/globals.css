@@ -2441,7 +2441,7 @@ pre, code {
   color: var(--text);
   font-family: var(--font-mono);
   font-weight: var(--font-mono-weight);
-  font-size: 13px;
+  font-size: var(--chat-content-font-size, 14px);
   line-height: 1.6;
   tab-size: 4;
   white-space: pre;
@@ -2456,7 +2456,7 @@ pre, code {
 /* iOS zooms into a field under 16px when it is focused. */
 @media (pointer: coarse) {
   .file-text-editor {
-    font-size: 16px;
+    font-size: max(16px, var(--chat-content-font-size, 14px));
   }
 }
 

@@ -9,7 +9,6 @@ const { renderToStaticMarkup } = await jiti.import("react-dom/server");
 const { I18nProvider } = await jiti.import("@/hooks/useI18n");
 const { DiffView, SplitDiffView, highlightedSourceView, lightweightSourceRows } = await jiti.import("./FileViewer.tsx");
 const {
-  FILE_CODE_STYLE,
   FILE_LINE_NUMBER_STYLE,
   FILE_PINNED_LINE_NUMBER_STYLE,
   SOURCE_HIGHLIGHT_MAX_LINES,
@@ -140,7 +139,7 @@ test("the line-number gutter is pinned only in views of at most SOURCE_HIGHLIGHT
   // Use the module's own style constants (the numbers in the highlighted, plain
   // and diff views all come from these), the highlighted and lightweight source
   // elements and the Diff view's rows, instead of matching the component's text.
-  const [codeStyle, gutterStyle, pinnedStyle, maxRows] = [FILE_CODE_STYLE, FILE_LINE_NUMBER_STYLE, FILE_PINNED_LINE_NUMBER_STYLE, SOURCE_HIGHLIGHT_MAX_LINES];
+  const [gutterStyle, pinnedStyle, maxRows] = [FILE_LINE_NUMBER_STYLE, FILE_PINNED_LINE_NUMBER_STYLE, SOURCE_HIGHLIGHT_MAX_LINES];
 
   // Build the source views without mounting the file-fetching component, with
   // the real gutter styles in place.
@@ -173,9 +172,8 @@ test("the line-number gutter is pinned only in views of at most SOURCE_HIGHLIGHT
   assert.equal(numberStyle, gutterStyle);
   assert.equal(numberStyle.position, undefined);
 
-  // The gutter repeats the code line's height in px, so a code-font change
-  // without it puts the numbers off the line boxes they belong to.
-  assert.equal(parseFloat(numberStyle.lineHeight), Number((codeStyle.fontSize * codeStyle.lineHeight).toFixed(1)));
+  // e2e/file-source-layout.mjs checks the computed code and gutter line boxes
+  // together while the reading size changes; CSS variables resolve in a browser.
 });
 
 test("the split diff sets each old line beside the line that replaced it", () => {

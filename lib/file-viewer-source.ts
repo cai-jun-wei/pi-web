@@ -13,12 +13,12 @@ export const SOURCE_HIGHLIGHT_MAX_LINES = 1_000;
 export const FILE_CODE_STYLE: CSSProperties = {
   fontFamily: "var(--font-mono)",
   fontWeight: "var(--font-mono-weight)",
-  fontSize: 13,
+  fontSize: "var(--chat-content-font-size, 14px)",
   lineHeight: 1.6,
 };
 
-// `lineHeight` is FILE_CODE_STYLE's 13px * 1.6, so both columns share one line
-// box; a code-font change must move it with fontSize.
+// The gutter uses smaller digits but shares the code's line box at every
+// reading size. A unitless height here would use the digits' smaller font.
 export const FILE_LINE_NUMBER_STYLE: CSSProperties = {
   width: 48,
   minWidth: 48,
@@ -29,10 +29,10 @@ export const FILE_LINE_NUMBER_STYLE: CSSProperties = {
   borderRight: "1px solid var(--border)",
   fontFamily: "var(--font-mono)",
   fontWeight: "var(--font-mono-weight)",
-  fontSize: 11,
+  fontSize: "calc(var(--chat-content-font-size, 14px) - 2px)",
   fontStyle: "normal",
   fontVariantNumeric: "tabular-nums",
-  lineHeight: "20.8px",
+  lineHeight: "calc(var(--chat-content-font-size, 14px) * 1.6)",
   userSelect: "none",
   flexShrink: 0,
   verticalAlign: "top",

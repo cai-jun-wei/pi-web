@@ -60,6 +60,9 @@ export async function checkFileSourceLayout(page) {
               color: getComputedStyle(number).color,
               gap: range.getBoundingClientRect().left - number.getBoundingClientRect().right,
               lineHeight: first.getBoundingClientRect().height,
+              codeFontSize: parseFloat(getComputedStyle(text).fontSize),
+              numberFontSize: parseFloat(getComputedStyle(number).fontSize),
+              numberLineHeight: parseFloat(getComputedStyle(number).lineHeight),
               nextTop: rows[1].getBoundingClientRect().top - first.getBoundingClientRect().top,
               highlighted: getComputedStyle(rows[1]).backgroundColor !== "rgba(0, 0, 0, 0)",
               overflows: box.scrollWidth > box.clientWidth,
@@ -88,6 +91,16 @@ export async function checkFileSourceLayout(page) {
               return element?.textContent;
             });
             if (!lightweight) assert.equal(hit, "1", `sticky strip must leave numbers visible: ${label}`);
+          }
+          if (!longFile) {
+            for (const fontSize of [12, 18, 24, 14]) {
+              await page.evaluate(size => document.documentElement.style.setProperty("--chat-content-font-size", `${size}px`), fontSize);
+              const resized = await measure();
+              assert.equal(resized.codeFontSize, fontSize, `source follows chat size ${fontSize}: ${label}`);
+              assert.equal(resized.numberFontSize, fontSize - 2, `gutter scales with code: ${label}`);
+              assert.ok(Math.abs(resized.numberLineHeight - fontSize * 1.6) < 0.01, `gutter shares the code line box: ${label}`);
+              assert.equal(resized.lineHeight, resized.nextTop, `resized rows stay aligned: ${label}`);
+            }
           }
         }
       }
