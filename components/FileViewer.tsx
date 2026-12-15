@@ -210,7 +210,8 @@ function SourceCodeRenderer({ rows, stylesheet, useInlineStyles, wrapLines, targ
     const firstChildClasses = children[0]?.properties?.className;
     const hasLineNumber = Array.isArray(firstChildClasses)
       && firstChildClasses.includes("react-syntax-highlighter-line-number");
-    const lineNumberNode = hasLineNumber ? children[0] : null;
+    // The highlighter labels numbers as comments, whose theme overrides the
+    // gutter's color and font style. Render the number as UI chrome below.
     const contentNodes = hasLineNumber ? children.slice(1) : children;
 
     return (
@@ -220,12 +221,11 @@ function SourceCodeRenderer({ rows, stylesheet, useInlineStyles, wrapLines, targ
         key={`source-line-${lineIndex}`}
         style={{ display: "flex", minWidth: "100%" }}
       >
-        {lineNumberNode && renderSyntaxNode({
-          node: lineNumberNode,
-          stylesheet,
-          useInlineStyles,
-          key: `source-line-number-${lineIndex}`,
-        })}
+        {hasLineNumber && (
+          <span aria-hidden="true" style={FILE_PINNED_LINE_NUMBER_STYLE}>
+            {lineIndex + 1}
+          </span>
+        )}
         <span
           className="file-source-line-content"
           style={{
@@ -2127,7 +2127,7 @@ function TextFileViewer({
               ...FILE_CODE_STYLE,
             }}
           >
-            {lightweightSourceLines}
+            <div className="file-source-lines">{lightweightSourceLines}</div>
           </div>
         ) : (
           highlightedSource

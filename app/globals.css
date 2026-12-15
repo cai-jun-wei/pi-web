@@ -2375,6 +2375,45 @@ pre, code {
   filter: brightness(1.08);
 }
 
+/* A single gutter surface spans the source view, including the space below
+   EOF. Sharing a grid cell with the lines lets it stretch without adding a
+   row; its sticky strip follows the highlighted view's pinned numbers. */
+.file-source-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.file-source-view::before {
+  content: "";
+  grid-area: 1 / 1;
+  justify-self: start;
+  width: 48px; /* FILE_LINE_NUMBER_STYLE */
+  box-sizing: border-box;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.file-source-view > code,
+.file-source-lines {
+  grid-area: 1 / 1;
+  min-width: 0;
+  align-self: start;
+}
+
+/* Large files scroll their numbers too, avoiding a sticky layer per line. */
+.file-source-view.is-lightweight::before {
+  position: static;
+  z-index: auto;
+}
+
+.file-source-line-content {
+  padding-inline: 8px 12px;
+}
+
 /* The lines a file link pointed at (`app.ts:42`, `:10-20`). The gutter's own
    background is inline, so its mark is a bar, not a tint. */
 .file-source-line.is-link-target {
