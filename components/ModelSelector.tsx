@@ -140,8 +140,11 @@ export function ModelSelector({
   };
   const modelsByProvider = groupModelOptions(filteredOptions);
 
+  const currentOption = value ? isListed(options, value) ?? isListed(allOptions, value) : undefined;
+  const currentModelName = currentOption?.name ?? value?.modelId;
+  const currentProviderName = currentOption?.providerName?.trim() || value?.provider;
   const currentName = selectedLabel ?? (value
-    ? (isListed(options, value) ?? isListed(allOptions, value))?.name ?? value.modelId
+    ? variant === "toolbar" ? `${currentProviderName} · ${currentModelName}` : currentModelName
     : emptyLabel ?? (options.length > 0 ? t("chat.selectModel") : t("chat.noModels")));
 
   useEffect(() => {
@@ -257,7 +260,7 @@ export function ModelSelector({
         aria-expanded={open}
         aria-busy={busy || undefined}
         disabled={locked}
-        title={busy ? t("chat.switchingModel") : locked ? currentName : options.length > 0 || onClear ? t("chat.changeModel") : t("chat.noAvailableModels")}
+        title={busy ? t("chat.switchingModel") : locked ? currentName : options.length > 0 || onClear ? `${t("chat.changeModel")}${value ? `: ${currentName}` : ""}` : t("chat.noAvailableModels")}
         style={buttonStyle}
         onClick={(event) => {
           const rect = event.currentTarget.getBoundingClientRect();
