@@ -19,6 +19,9 @@
 ## Background command windows
 - Server-owned Git, npx, plugin/skill update checks and session export commands pass `windowsHide: true` to `execFile` (including promisified calls). Their output goes to the web UI; otherwise Git status and directory listings repeatedly flash console windows on Windows. Keep the existing arguments, environment sanitization and timeouts. This does not change the interactive terminal/PTY. `lib/background-process.test.mjs` checks every covered call site's options on all platforms.
 
+## The home folder in server code
+- Server code that builds a path from the home folder calls `runtimeHome()` (`lib/runtime-home.ts`), not `os.homedir()` (#2083). Next's file tracer evaluates a direct `homedir()` inside a path expression, so `path.resolve(homedir(), input)` makes `next build` glob the whole home folder; on Windows with the checkout on another drive than the profile that ran the build out of memory. `lib/runtime-home.test.mjs` traces `lib/directory-browser.ts` to hold it.
+
 ## File access allow-list
 - `/api/files` is not a general filesystem browser. Allowed roots: session cwds, their resolved project roots, and roots added with `allowFileRoot()`, which `/api/cwd/validate` and `/api/worktrees` call when they make a location browsable. "Use default directory" too: `/api/default-cwd` only creates `~/pi-cwd/YYYYMMDD`, and the sidebar selects it through `/api/cwd/validate`.
 - `isPathWithinRoots()` (`lib/path-security.ts`) is the single implementation behind `isFilePathAllowed()` and is the security boundary: keep it the only one. It re-resolves and case-folds both sides, so either path form authorizes; roots are stored slash-normalized only as a Set-key convention.
