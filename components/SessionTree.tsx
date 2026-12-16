@@ -1,6 +1,7 @@
 "use client";
 
 import type { Translate } from "@/lib/i18n/types";
+import { BOOKMARK_COLORS, bookmarkColorName, bookmarkColorOf, bookmarkLabel, type BookmarkColorCounts } from "@/lib/bookmark-colors";
 import {
   memo,
   useCallback,
@@ -623,7 +624,9 @@ const SessionRowView = memo(function SessionRowView({
   // Rows outside their project's group name it: the status dots take the
   // place of the name in the right column, so the tooltip says it too.
   const projectPart = context === "pinned" || context === "recent" ? `${row.project.name} · ` : "";
-  const tooltip = `${title}\n${projectPart}${details} · ${formatRelativeTime(root.modified, locale, nowDate)}${branch ? ` · ⑂ ${branch}` : ""}`;
+  const bookmarkColor = bookmarkColorOf(status.bookmarkColor);
+  const bookmarkDescription = status.bookmarked ? bookmarkLabel(t, bookmarkColor) : null;
+  const tooltip = `${title}\n${projectPart}${details} · ${formatRelativeTime(root.modified, locale, nowDate)}${branch ? ` · ⑂ ${branch}` : ""}${bookmarkDescription ? `\n${bookmarkDescription}` : ""}`;
 
   // The right column says the one thing worth knowing: awaiting input, else
   // running, else unread, else when (a pinned or recent row names its project
@@ -661,7 +664,7 @@ const SessionRowView = memo(function SessionRowView({
 
   const mainContent = (
     <>
-      {status.bookmarked && <BookmarkIcon filled size={12} className="session-tree-bookmark" label={t("sidebar.bookmarked")} />}
+      {bookmarkDescription && <BookmarkIcon filled size={12} className={`session-tree-bookmark bookmark-color-${bookmarkColor}`} label={bookmarkDescription} />}
       {forkTitle ? (
         <span className="session-tree-title has-fork-suffix">
           {/* dir on the base, not the flex row: an RTL title must not move the suffix. */}
@@ -874,8 +877,11 @@ export function DeleteConfirm({
  * project's badge in the project menus (ProjectWorktreePicker), which counts
  * no awaiting or bookmarks.
  */
-export function ActivitySummary({ running, awaiting = 0, unread, bookmarked = 0, t }: { running: number; awaiting?: number; unread: number; bookmarked?: number; t: Translate }) {
+export function ActivitySummary({ running, awaiting = 0, unread, bookmarked = 0, bookmarkColors, t }: { running: number; awaiting?: number; unread: number; bookmarked?: number; bookmarkColors?: BookmarkColorCounts; t: Translate }) {
   if (running === 0 && awaiting === 0 && unread === 0 && bookmarked === 0) return null;
+  const colors = BOOKMARK_COLORS.filter((color) => (bookmarkColors?.[color] ?? 0) > 0);
+  const summaryColor = colors.length > 1 ? "mixed" : colors[0] ?? "amber";
+  const bookmarkTitle = `${t("sidebar.bookmarked")} (${bookmarked})${colors.length ? `: ${colors.map((color) => `${bookmarkColorName(t, color)} ${bookmarkColors?.[color]}`).join(", ")}` : ""}`;
   return (
     <span className={`session-tree-summary${bookmarked > 0 ? " has-bookmarks" : ""}`}>
       {running > 0 && (
@@ -915,10 +921,10 @@ export function ActivitySummary({ running, awaiting = 0, unread, bookmarked = 0,
         <span
           className="session-tree-summary-bookmarked"
           role="img"
-          title={`${t("sidebar.bookmarked")} (${bookmarked})`}
-          aria-label={`${t("sidebar.bookmarked")} (${bookmarked})`}
+          title={bookmarkTitle}
+          aria-label={bookmarkTitle}
         >
-          <BookmarkIcon filled size={12} />
+          <BookmarkIcon filled size={12} className={`bookmark-color-${summaryColor}`} />
           {bookmarked}
         </span>
       )}
@@ -1011,7 +1017,7 @@ const GroupRowView = memo(function GroupRowView({
         <ChevronIcon size={12} strokeWidth={3} className={`session-tree-chevron${expanded ? " is-open" : ""}`} />
         <span className="session-tree-group-name">{project.name}</span>
         {project.pinned && <PinIcon size={10} className="session-tree-group-pin" label={t("sidebar.pinnedProject")} />}
-        {!expanded && <ActivitySummary running={row.running} awaiting={row.awaiting} unread={row.unread} bookmarked={row.bookmarked} t={t} />}
+        {!expanded && <ActivitySummary running={row.running} awaiting={row.awaiting} unread={row.unread} bookmarked={row.bookmarked} bookmarkColors={row.bookmarkColors} t={t} />}
       </button>
       <span className="session-tree-group-actions">
         <button
@@ -1222,7 +1228,7 @@ const ArchiveGroupRowView = memo(function ArchiveGroupRowView({
         <ChevronIcon size={12} strokeWidth={3} className={`session-tree-chevron${expanded ? " is-open" : ""}`} />
         <span className="session-tree-group-name">{project.name}</span>
         <span className="session-tree-archive-group-count">· {row.count}</span>
-        {!expanded && <ActivitySummary running={0} unread={0} bookmarked={row.bookmarked} t={t} />}
+        {!expanded && <ActivitySummary running={0} unread={0} bookmarked={row.bookmarked} bookmarkColors={row.bookmarkColors} t={t} />}
       </button>
       <span className="session-tree-group-actions">
         <button

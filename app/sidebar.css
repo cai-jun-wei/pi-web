@@ -340,11 +340,23 @@ a.session-tree-main {
   transform: translateY(-50%);
 }
 
-.session-tree-bookmark,
-.session-tree-summary-bookmarked svg,
+/* A bounded bookmark palette, reused by rows, summary icons and portaled menus.
+   Blue/purple keep their identity when a theme changes its accent color. */
+.bookmark-color-amber,
 .sidebar-bookmark-filled {
   color: var(--warning);
 }
+.bookmark-color-red { color: var(--danger); }
+.bookmark-color-green { color: var(--success); }
+.bookmark-color-blue { color: var(--ansi-blue); }
+.bookmark-color-purple { color: var(--ansi-magenta); }
+.bookmark-color-cyan { color: var(--ansi-cyan); }
+.bookmark-color-pink {
+  color: var(--danger);
+  color: color-mix(in srgb, var(--danger), var(--ansi-magenta));
+}
+.bookmark-color-gray { color: var(--text-muted); }
+.bookmark-color-mixed { color: var(--text-dim); }
 
 .session-tree-session.is-selected .session-tree-title {
   font-weight: 500;

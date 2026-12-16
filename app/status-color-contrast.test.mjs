@@ -90,6 +90,18 @@ const SURFACES = ["bg", "bg-panel", "tool-bg", "assistant-bg"];
 const DIFF_TINTS = { danger: "diff-removed-bg", success: "diff-added-bg" };
 
 for (const theme of [...LIGHT_THEMES, ...DARK_THEMES]) {
+  test(`${theme}: bookmark icons stay visible on normal, hovered and selected rows`, () => {
+    const variables = themeVariables(theme);
+    const palette = Object.fromEntries(["warning", "danger", "success", "ansi-blue", "ansi-magenta", "ansi-cyan", "text-muted"].map((token) => [token, parseColor(variables[token]).rgb]));
+    // The pink swatch mixes the themed red and magenta equally in sRGB.
+    palette.pink = palette.danger.map((channel, index) => (channel + palette["ansi-magenta"][index]) / 2);
+    for (const [token, foreground] of Object.entries(palette)) {
+      for (const surface of ["bg", "bg-panel", "bg-hover", "bg-selected"]) {
+        const ratio = contrast(foreground, parseColor(variables[surface]).rgb);
+        assert.ok(ratio >= 3, `--${token} on --${surface}: ${ratio.toFixed(2)}:1`);
+      }
+    }
+  });
   test(`${theme}: status colors and diff lines meet WCAG AA`, () => {
     const variables = themeVariables(theme);
     for (const status of ["danger", "warning", "success"]) {

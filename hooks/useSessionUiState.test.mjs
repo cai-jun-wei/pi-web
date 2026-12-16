@@ -108,6 +108,27 @@ test("bookmarks update optimistically, roll back on refusal and arrive from anot
   ]);
 });
 
+test("queued recolors replay over server answers, roll back on refusal and synchronize by revision", async () => {
+  const stored = (revision, bookmarkColor) => uiState(revision, { sessions: { a: { bookmarkedAt: 42, bookmarkColor } } });
+  answers.push(served(stored(1, "amber")));
+  const hook = render();
+  await settle(hook);
+  answers.push(served(stored(2, "blue")), refused(409, "locked"), served(stored(2, "blue")));
+  const blue = hook.result.apply({ action: "set", ids: ["a"], bookmarked: true, bookmarkColor: "blue" });
+  const red = hook.result.apply({ action: "set", ids: ["a"], bookmarked: true, bookmarkColor: "red" });
+  hook.flush();
+  assert.equal(hook.result.state.sessions.a.bookmarkColor, "red", "the last queued choice is visible immediately");
+  assert.equal(hook.result.state.sessions.a.bookmarkedAt, 42);
+  assert.equal(await blue, true);
+  assert.equal(await red, false);
+  await settle(hook);
+  assert.deepEqual(hook.result.state, stored(2, "blue"));
+  answers.push(served(stored(3, "purple")));
+  hook.result.noteRevision(3);
+  await settle(hook);
+  assert.deepEqual(hook.result.state, stored(3, "purple"), "a color-only change in another browser arrives");
+});
+
 test("a successful first GET sets loaded and synced together and adopts the server's state", async () => {
   answers.push(served(uiState(2, { projectOrder: ["/b", "/a"] })));
   const hook = render();

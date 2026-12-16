@@ -228,14 +228,35 @@ test("bookmarks stay visible alongside activity in every view on desktop and mob
     for (const context of ["group", "recent", "pinned", "archive"]) {
       const row = sessionRow(session("marked"), { context, status: { bookmarked: true, running: true } });
       const html = rowMarkup(render({ rows: [row], layout }), row.key);
-      assert.match(html, /<a[^>]*><svg[^>]*class="session-tree-bookmark" role="img" aria-label="Bookmarked">[\s\S]*?<\/svg><span class="session-tree-title" dir="auto">first marked<\/span>/);
-      assert.match(html, /class="session-tree-bookmark"[^>]*><path[^>]*fill="currentColor"/);
+      assert.match(html, /<a[^>]*><svg[^>]*class="session-tree-bookmark bookmark-color-amber" role="img" aria-label="Amber bookmark">[\s\S]*?<\/svg><span class="session-tree-title" dir="auto">first marked<\/span>/);
+      assert.match(html, /class="session-tree-bookmark bookmark-color-amber"[^>]*><path[^>]*fill="currentColor"/);
       assert.match(html, /aria-label="Agent running…"/, "the bookmark does not replace activity");
       const link = html.slice(html.indexOf('<a '), html.indexOf('</a>'));
       assert.doesNotMatch(link, /<button/, "the marker adds no nested control to the session link");
     }
   }
   assert.doesNotMatch(render({ rows: [sessionRow(session("plain"))] }), /session-tree-bookmark/);
+});
+
+test("colored bookmarks have named markers and folded summaries distinguish uniform and mixed colors", () => {
+  for (const layout of ["desktop", "mobile"]) {
+    for (const color of ["amber", "red", "pink", "purple", "blue", "cyan", "green", "gray"]) {
+      const row = sessionRow(session("colored"), { status: { bookmarked: true, bookmarkColor: color } });
+      const html = render({ rows: [row], layout });
+      const name = color[0].toUpperCase() + color.slice(1);
+      assert.ok(html.includes(`class="session-tree-bookmark bookmark-color-${color}" role="img" aria-label="${name} bookmark"`));
+      assert.match(html, new RegExp(`title="first colored[^"]*\\n${name} bookmark"`));
+    }
+    for (const kind of ["group", "archive-group"]) {
+      const base = kind === "group" ? groupRow({ expanded: false, bookmarked: 3 }) : { kind, key: "archive:/work/app", project, count: 3, expanded: false, bookmarked: 3 };
+      const uniform = render({ rows: [{ ...base, bookmarkColors: { blue: 3 } }], layout });
+      assert.match(uniform, /class="bookmark-color-blue"/);
+      assert.match(uniform, /title="Bookmarked \(3\): Blue 3"/);
+      const mixed = render({ rows: [{ ...base, bookmarkColors: { blue: 1, red: 2 } }], layout });
+      assert.match(mixed, /class="bookmark-color-mixed"/);
+      assert.match(mixed, /aria-label="Bookmarked \(3\): Red 2, Blue 1"/);
+    }
+  }
 });
 
 test("a branch chip needs a linked worktree", () => {
@@ -588,10 +609,10 @@ test("row CSS stays flat, themed and quiet", () => {
   const colors = new Set((css.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).map((color) => color.toLowerCase()));
   for (const color of colors) assert.ok(["#ef4444", "#0891b2", "#d97706", "#f87171", "#fff"].includes(color), `unexpected color ${color}`);
   // Three text colors: content, labels, meta (plus the accent for states,
-  // the bookmark's --warning, errors' --danger and the delete button's white). No mixes of their own.
+  // the bounded bookmark palette, errors' --danger and the delete button's white). No mixes of their own.
   const textColors = new Set([...css.matchAll(/(?:^|[\s;{])color: ([^;]+);/g)].map((match) => match[1]));
   for (const color of textColors) {
-    assert.ok(["var(--text)", "var(--text-muted)", "var(--text-dim)", "var(--accent)", "inherit", "var(--danger)", "var(--warning)", "#fff"].includes(color), `unexpected text color ${color}`);
+    assert.ok(["var(--text)", "var(--text-muted)", "var(--text-dim)", "var(--accent)", "inherit", "var(--danger)", "var(--warning)", "var(--success)", "var(--ansi-blue)", "var(--ansi-magenta)", "var(--ansi-cyan)", "color-mix(in srgb, var(--danger), var(--ansi-magenta))", "#fff"].includes(color), `unexpected text color ${color}`);
   }
   assert.doesNotMatch(css, /color: color-mix\(in srgb, var\(--text\)/);
 });

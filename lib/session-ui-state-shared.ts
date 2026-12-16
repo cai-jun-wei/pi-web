@@ -8,6 +8,8 @@
 // both sides apply, so the client can apply a change optimistically exactly as
 // the server will. Client-safe: no Node imports.
 
+import { isBookmarkColor, type BookmarkColor } from "./bookmark-colors";
+
 export const SESSION_UI_STATE_VERSION = 1;
 /** The session ids pi writes (UUIDs); same as `lib/session-reader.ts`. */
 export const SESSION_ID_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
@@ -36,7 +38,7 @@ export const PROJECT_NAMES_MAX_BYTES = 256 * 1024;
 export const MAX_READ_AT_ENTRIES = 2000;
 
 /** Epoch ms, keyed by the FAMILY ROOT session id. */
-export interface SessionUiFamilyState { pinnedAt?: number; archivedAt?: number; bookmarkedAt?: number }
+export interface SessionUiFamilyState { pinnedAt?: number; archivedAt?: number; bookmarkedAt?: number; bookmarkColor?: BookmarkColor }
 /** Keyed by projectKey (`workspaceKeyOf`). */
 export interface SessionUiProjectState { pinnedAt: number; root: string }
 export interface SessionUiState {
@@ -74,7 +76,7 @@ export interface SessionUiFlagsSnapshot { id: string; pinnedAt: number | null; a
 export type SessionUiStateRequest =
   | { action: "set"; ids: string[]; pinned: boolean }
   | { action: "set"; ids: string[]; archived: boolean }
-  | { action: "set"; ids: string[]; bookmarked: boolean }
+  | { action: "set"; ids: string[]; bookmarked: boolean; bookmarkColor?: BookmarkColor }
   /** Undo: writes back exact prior pin/archive values (null = absent), preserving bookmarks. */
   | { action: "restore"; entries: SessionUiFlagsSnapshot[] }
   | { action: "pin-project"; projectKey: string; root: string; pinned: boolean }
@@ -202,7 +204,10 @@ function normalizeFamily(value: unknown): SessionUiFamilyState | null {
   const family: SessionUiFamilyState = {};
   if (isTimestamp(value.pinnedAt)) family.pinnedAt = value.pinnedAt;
   if (isTimestamp(value.archivedAt)) family.archivedAt = value.archivedAt;
-  if (isTimestamp(value.bookmarkedAt)) family.bookmarkedAt = value.bookmarkedAt;
+  if (isTimestamp(value.bookmarkedAt)) {
+    family.bookmarkedAt = value.bookmarkedAt;
+    if (isBookmarkColor(value.bookmarkColor)) family.bookmarkColor = value.bookmarkColor;
+  }
   return Object.keys(family).length === 0 ? null : family;
 }
 
@@ -334,6 +339,9 @@ export function parseSessionUiStateRequest(body: unknown): ParseResult {
       const flag = flags[0];
       const value = body[flag];
       if (typeof value !== "boolean") return { ok: false, error: `${flag} must be a boolean` };
+      if (hasOwn(body, "bookmarkColor") && (flag !== "bookmarked" || !value || !isBookmarkColor(body.bookmarkColor))) {
+        return { ok: false, error: "bookmarkColor must be a preset color and requires bookmarked: true" };
+      }
       const ids = parseIds(body.ids);
       if (!ids.ok) return ids;
       return {
@@ -342,7 +350,7 @@ export function parseSessionUiStateRequest(body: unknown): ParseResult {
           ? { action: "set", ids: ids.ids, pinned: value }
           : flag === "archived"
             ? { action: "set", ids: ids.ids, archived: value }
-            : { action: "set", ids: ids.ids, bookmarked: value },
+            : { action: "set", ids: ids.ids, bookmarked: value, ...(isBookmarkColor(body.bookmarkColor) ? { bookmarkColor: body.bookmarkColor } : {}) },
       };
     }
     case "restore": {
@@ -414,7 +422,7 @@ export function parseSessionUiStateRequest(body: unknown): ParseResult {
 }
 
 function sameFamily(a: SessionUiFamilyState | undefined, b: SessionUiFamilyState): boolean {
-  return a?.pinnedAt === b.pinnedAt && a?.archivedAt === b.archivedAt && a?.bookmarkedAt === b.bookmarkedAt;
+  return a?.pinnedAt === b.pinnedAt && a?.archivedAt === b.archivedAt && a?.bookmarkedAt === b.bookmarkedAt && a?.bookmarkColor === b.bookmarkColor;
 }
 
 /** Stores `next` for `id` (an empty entry is removed) and says whether that changed anything. */
@@ -438,8 +446,13 @@ function nextFamily(
 ): SessionUiFamilyState {
   const next: SessionUiFamilyState = { ...previous };
   if ("bookmarked" in request) {
-    if (request.bookmarked) next.bookmarkedAt ??= now;
-    else delete next.bookmarkedAt;
+    if (request.bookmarked) {
+      next.bookmarkedAt ??= now;
+      if (request.bookmarkColor !== undefined) next.bookmarkColor = request.bookmarkColor;
+    } else {
+      delete next.bookmarkedAt;
+      delete next.bookmarkColor;
+    }
     return next;
   }
   if ("pinned" in request) {

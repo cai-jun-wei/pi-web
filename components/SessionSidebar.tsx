@@ -1,5 +1,7 @@
 "use client";
 
+import { bookmarkColorOf } from "@/lib/bookmark-colors";
+import { BookmarkColorPicker } from "./BookmarkColorPicker";
 import type { MessageKey } from "@/lib/i18n/types";
 import { useEffect, useImperativeHandle, useLayoutEffect, useState, useCallback, useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref, type RefObject, type UIEvent as ReactUIEvent } from "react";
 import type { SessionInfo } from "@/lib/types";
@@ -2416,6 +2418,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     menuTitle = sessionRowTitle(row.family.root);
     menuLabel = t("sidebar.sessionActions");
     menuEntries = sessionMenuItems(row, t, (id, shiftKey) => runSessionAction(id, row, shiftKey));
+    menuWidth = touchRows ? 256 : 224;
   } else if (menu?.kind === "group") {
     // The project as the tree has it now: pinned, unpinned, renamed or moved in another window while the menu is open.
     const project = projectByKey.get(menu.project.key) ?? menu.project;
@@ -2509,6 +2512,30 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     menuWidth = 280;
   }
   const menuItems = menuEntries && withMenuIcons(menuEntries);
+  if (menu?.kind === "row" && menuRow && menuItems) {
+    const row = menuRow;
+    const bookmarkIndex = menuItems.findIndex((item) => item.id === "bookmark" || item.id === "unbookmark");
+    if (bookmarkIndex >= 0) {
+      const bookmarkItem = menuItems[bookmarkIndex];
+      if (bookmarkItem.type === "item" && row.status.bookmarked) {
+        bookmarkItem.icon = <BookmarkIcon filled className={`bookmark-color-${bookmarkColorOf(row.status.bookmarkColor)}`} />;
+      }
+      menuItems.splice(bookmarkIndex + 1, 0, {
+        type: "custom",
+        id: "bookmark-colors",
+        content: <BookmarkColorPicker
+          color={row.status.bookmarked ? bookmarkColorOf(row.status.bookmarkColor) : null}
+          t={t}
+          onSelect={(bookmarkColor) => {
+            if (!row.status.bookmarked || bookmarkColorOf(row.status.bookmarkColor) !== bookmarkColor) {
+              void applyUiState({ action: "set", ids: [row.family.root.id], bookmarked: true, bookmarkColor });
+            }
+            closeMenu();
+          }}
+        />,
+      });
+    }
+  }
 
   // The tree row (and the button in it) that the open menu belongs to.
   const activeMenuRowKey = menu?.kind === "row"

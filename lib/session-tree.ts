@@ -21,6 +21,7 @@
  * sections, the running families on top (recentSectionOf(), pushRecentRows()).
  */
 
+import { bookmarkColorOf, type BookmarkColor, type BookmarkColorCounts } from "./bookmark-colors";
 import { getSessionFamily, listSessionFamilies, type SessionFamily } from "./session-family";
 import { storedProjectName, type ProjectMovePosition, type SessionUiFamilyState, type SessionUiState } from "./session-ui-state-shared";
 import type { SessionInfo } from "./types";
@@ -73,7 +74,7 @@ export const PINNED_MORE_KEY = "pinned";
  * (`customName`, from its group menu's Rename…), else its folder's name.
  */
 export interface SidebarProject { key: string; root: string; name: string; customName: string | null; pinned: boolean; current: boolean }
-export interface SidebarFamilyStatus { running: boolean; awaiting: boolean; unread: boolean; selected: boolean; transient: boolean; bookmarked: boolean }
+export interface SidebarFamilyStatus { running: boolean; awaiting: boolean; unread: boolean; selected: boolean; transient: boolean; bookmarked: boolean; bookmarkColor?: BookmarkColor }
 /** Where a session row is: the pinned section, its project's group, the recent list, the archive view. */
 export type SessionRowContext = "pinned" | "group" | "recent" | "archive";
 
@@ -83,14 +84,14 @@ export type SidebarRow =
   | { kind: "pinned-header"; key: "pinned-header"; count: number; collapsed: boolean; running: number; awaiting: number; unread: number }
   | { kind: "session"; key: string; family: SessionFamily; context: SessionRowContext; project: SidebarProject; status: SidebarFamilyStatus }
   | { kind: "pinned-more"; key: "pinned-more"; hidden: number; canShowLess: boolean; nextShown: number }
-  | { kind: "group"; key: string; project: SidebarProject; expanded: boolean; running: number; awaiting: number; unread: number; bookmarked: number }
+  | { kind: "group"; key: string; project: SidebarProject; expanded: boolean; running: number; awaiting: number; unread: number; bookmarked: number; bookmarkColors?: BookmarkColorCounts }
   | { kind: "group-more"; key: string; projectKey: string; hidden: number; canShowLess: boolean; nextShown: number }
   | { kind: "group-empty"; key: string; project: SidebarProject }
   | { kind: "recent-header"; key: `recent:${RecentSection}`; section: RecentSection; count: number; collapsed: boolean; running: number; awaiting: number; unread: number }
   | { kind: "spacer"; key: "top-spacer" | "pinned-spacer" | "footer-spacer" | `group-spacer:${string}` | `recent-spacer:${RecentSection}`; height?: number }
   | { kind: "footer-open"; key: "footer-open" }
   | { kind: "footer-archived"; key: "footer-archived"; count: number }
-  | { kind: "archive-group"; key: string; project: SidebarProject; count: number; expanded: boolean; bookmarked: number };
+  | { kind: "archive-group"; key: string; project: SidebarProject; count: number; expanded: boolean; bookmarked: number; bookmarkColors?: BookmarkColorCounts };
 
 export interface SessionTreeInput {
   /** The full catalog (allSessions), subagents included. */
@@ -281,14 +282,28 @@ function isFamilyBookmarked(family: SessionFamily, state: SessionUiState): boole
   return family.root.transient !== true && finiteNumber(familyEntry(state, family.root.id)?.bookmarkedAt) !== null;
 }
 
+function bookmarkCounts(families: readonly SessionFamily[], state: SessionUiState): { bookmarked: number; bookmarkColors: BookmarkColorCounts } {
+  let bookmarked = 0;
+  const bookmarkColors: BookmarkColorCounts = {};
+  for (const family of families) {
+    if (!isFamilyBookmarked(family, state)) continue;
+    const color = bookmarkColorOf(familyEntry(state, family.root.id)?.bookmarkColor);
+    bookmarkColors[color] = (bookmarkColors[color] ?? 0) + 1;
+    bookmarked++;
+  }
+  return { bookmarked, bookmarkColors };
+}
+
 function familyStatus(family: SessionFamily, input: FamilyFlagsInput): SidebarFamilyStatus {
+  const bookmarked = isFamilyBookmarked(family, input.uiState);
   return {
     running: anyMemberIn(family, input.runningIds),
     awaiting: input.awaitingIds ? anyMemberIn(family, input.awaitingIds) : false,
     unread: anyMemberIn(family, input.unreadIds),
     selected: isMember(family, input.selectedSessionId),
     transient: family.root.transient === true,
-    bookmarked: isFamilyBookmarked(family, input.uiState),
+    bookmarked,
+    ...(bookmarked ? { bookmarkColor: bookmarkColorOf(familyEntry(input.uiState, family.root.id)?.bookmarkColor) } : {}),
   };
 }
 
@@ -613,8 +628,7 @@ export function buildSessionTree(input: SessionTreeInput): SessionTreeModel {
     const groupFamilies = projectFamilies.get(project.key) ?? [];
     const expanded = isGroupExpanded(project, input.groupExpansion);
     const { running, awaiting, unread } = activityCounts(groupFamilies, input);
-    const bookmarked = groupFamilies.filter((family) => isFamilyBookmarked(family, uiState)).length;
-    rows.push({ kind: "group", key: `group:${project.key}`, project, expanded, running, awaiting, unread, bookmarked });
+    rows.push({ kind: "group", key: `group:${project.key}`, project, expanded, running, awaiting, unread, ...bookmarkCounts(groupFamilies, uiState) });
 
     if (expanded) {
       if (groupFamilies.length === 0) {
@@ -743,8 +757,7 @@ export function buildArchiveRows(
   for (const { key, group } of ordered) {
     const project = resolver.get(key);
     const expanded = !input.collapsed?.has(key);
-    const bookmarked = group.families.filter(({ family }) => isFamilyBookmarked(family, uiState)).length;
-    rows.push({ kind: "archive-group", key: `archive:${key}`, project, count: group.families.length, expanded, bookmarked });
+    rows.push({ kind: "archive-group", key: `archive:${key}`, project, count: group.families.length, expanded, ...bookmarkCounts(group.families.map(({ family }) => family), uiState) });
     if (!expanded) continue;
     const families = group.families
       .map((entry, index) => ({ ...entry, index }))
