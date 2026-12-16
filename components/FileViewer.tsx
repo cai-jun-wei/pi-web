@@ -49,7 +49,8 @@ import { saveTextFile } from "@/lib/file-manage-client";
 import type { TextEditBlockReason, TextEditInfo } from "@/lib/text-edit";
 import type { MessageKey } from "@/lib/i18n/types";
 import { editableText } from "@/lib/text-editor";
-import { MentionIcon } from "./SidebarIcons";
+import { FolderOpenIcon, MentionIcon } from "./SidebarIcons";
+import { errorMessage } from "@/lib/errors";
 import { diffGapLabel, parseUnifiedPatch, unifiedDiffLines, type SplitDiffCell, type SplitDiffCellType, type SplitDiffGap, type SplitDiffRow, type UnifiedDiffLine } from "@/lib/patch";
 import type { GitFileDiffResponse } from "@/lib/git-types";
 import { useI18n } from "@/hooks/useI18n";
@@ -97,7 +98,7 @@ interface FileData {
   size: number;
   nextOffset: number;
   truncated: boolean;
-  // A NUL in the first bytes (lib/text-preview.ts): no text view, only the download.
+  // A NUL in the first bytes (lib/text-preview.ts): no text view.
   binary?: boolean;
   // A first chunk's answer to whether the file can be edited here (ADR 0009).
   edit?: TextEditInfo;
@@ -1178,6 +1179,49 @@ function TextFileViewer({
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fileManagerPlatform, setFileManagerPlatform] = useState<string | null>(null);
+  const [revealing, setRevealing] = useState(false);
+  const [revealError, setRevealError] = useState<string | null>(null);
+  const revealPendingRef = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/open-in-explorer", { signal: controller.signal })
+      .then((res) => res.ok ? res.json() as Promise<{ supported: boolean; platform: string }> : null)
+      .then((availability) => {
+        if (!controller.signal.aborted && availability?.supported) setFileManagerPlatform(availability.platform);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  const revealLabel = t(fileManagerPlatform === "darwin"
+    ? "sidebar.showInFinder"
+    : fileManagerPlatform === "win32" ? "sidebar.showInExplorer" : "sidebar.showInFileManager");
+  const revealFile = async () => {
+    if (revealPendingRef.current) return;
+    revealPendingRef.current = true;
+    setRevealing(true);
+    setRevealError(null);
+    try {
+      const res = await fetch("/api/open-in-explorer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reveal: filePath }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({})) as { error?: string };
+        const code = data.error ?? `HTTP ${res.status}`;
+        setRevealError(code === "remote" ? t("sidebar.openInExplorerRemoteOnly")
+          : code === "unsupported-platform" ? t("sidebar.openInExplorerUnsupported") : code);
+      }
+    } catch (failure) {
+      setRevealError(errorMessage(failure));
+    } finally {
+      revealPendingRef.current = false;
+      setRevealing(false);
+    }
+  };
   const requestedInitialDisplayMode = resolveInitialFileDisplayMode(initialState, initialDisplayMode);
   const initialWrapLines = resolveInitialWrapLines(initialState, filePath);
   const initialScrollTop = initialState?.scrollTop ?? 0;
@@ -1989,9 +2033,31 @@ function TextFileViewer({
             )}
           </div>
 
+          {!isDeletedDiff && fileManagerPlatform && (
+            <button
+              type="button"
+              onClick={() => void revealFile()}
+              disabled={revealing}
+              aria-busy={revealing}
+              title={revealLabel}
+              aria-label={revealLabel}
+              className="file-viewer-icon-button"
+            >
+              <FolderOpenIcon size={14} />
+            </button>
+          )}
           {!isDeletedDiff && <DownloadLink filePath={filePath} sourceSessionId={sourceSessionId} />}
         </div>
       </div>
+
+      {revealError && (
+        <div className="file-editor-notice" role="alert">
+          <span>{revealError}</span>
+          <button type="button" className="file-viewer-mode-button" onClick={() => setRevealError(null)}>
+            {t("i18n.close")}
+          </button>
+        </div>
+      )}
 
       {showLoadMore && data?.truncated && (
         <div
@@ -2107,6 +2173,19 @@ function TextFileViewer({
           // Decoded bytes are noise; opening a file never downloads it on its own (#1401).
           <div style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, padding: 24, color: "var(--text-muted)", fontSize: 13, textAlign: "center" }}>
             <span>{t("files.binaryNoPreview")}</span>
+            {fileManagerPlatform && (
+              <button
+                type="button"
+                onClick={() => void revealFile()}
+                disabled={revealing}
+                aria-busy={revealing}
+                className="file-viewer-mode-button"
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 32, padding: "0 12px", border: "1px solid var(--border)", borderRadius: 6, background: "var(--bg-selected)", color: "var(--text)" }}
+              >
+                <FolderOpenIcon size={14} />
+                {revealLabel}
+              </button>
+            )}
             <a
               href={getFileApiUrl(filePath, "download", sourceSessionId)}
               download={getFileName(filePath)}

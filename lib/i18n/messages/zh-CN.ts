@@ -720,7 +720,7 @@ export const zhCNLocale: LocalePlugin = {
     "files.undo": "撤销",
     "files.dropToMove": "移到 {directory}",
     "files.binary": "二进制",
-    "files.binaryNoPreview": "二进制文件，无法预览。下载后打开。",
+    "files.binaryNoPreview": "二进制文件，无法预览。",
     "files.edit": "编辑",
     "files.save": "保存",
     "files.saving": "正在保存…",

@@ -720,7 +720,7 @@ export const enMessages = {
   "files.undo": "Undo",
   "files.dropToMove": "Move to {directory}",
   "files.binary": "binary",
-  "files.binaryNoPreview": "Binary file: no preview. Download it to open it.",
+  "files.binaryNoPreview": "Binary file: no preview.",
   "files.edit": "Edit",
   "files.save": "Save",
   "files.saving": "Saving…",

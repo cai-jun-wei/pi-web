@@ -720,7 +720,7 @@ export const koLocale: LocalePlugin = {
     "files.undo": "실행 취소",
     "files.dropToMove": "{directory}(으)로 이동",
     "files.binary": "바이너리",
-    "files.binaryNoPreview": "바이너리 파일은 미리보기를 지원하지 않습니다. 다운로드해서 여세요.",
+    "files.binaryNoPreview": "바이너리 파일은 미리보기를 지원하지 않습니다.",
     "files.edit": "편집",
     "files.save": "저장",
     "files.saving": "저장 중…",

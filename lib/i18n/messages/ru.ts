@@ -720,7 +720,7 @@ export const ruLocale: LocalePlugin = {
     "files.undo": "Отменить",
     "files.dropToMove": "Переместить в {directory}",
     "files.binary": "бинарный",
-    "files.binaryNoPreview": "Бинарный файл: без предварительного просмотра. Загрузите его, чтобы открыть.",
+    "files.binaryNoPreview": "Бинарный файл: без предварительного просмотра.",
     "files.edit": "Редактировать",
     "files.save": "Сохранить",
     "files.saving": "Сохранение…",

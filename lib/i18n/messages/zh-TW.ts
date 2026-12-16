@@ -720,7 +720,7 @@ export const zhTWLocale: LocalePlugin = {
     "files.undo": "復原",
     "files.dropToMove": "移到 {directory}",
     "files.binary": "二進位",
-    "files.binaryNoPreview": "二進位檔案，無法預覽。下載後開啟。",
+    "files.binaryNoPreview": "二進位檔案，無法預覽。",
     "files.edit": "編輯",
     "files.save": "儲存",
     "files.saving": "正在儲存…",
