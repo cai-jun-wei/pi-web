@@ -78,7 +78,7 @@ export function CodemodeCallList({ calls, omitted, divider }: {
       style={{
         borderTop: divider,
         background: "var(--bg-subtle)",
-        padding: "6px 10px",
+        padding: "4px 8px",
         fontFamily: "var(--font-mono)",
         fontSize: "calc(11.5px + var(--chat-font-size-offset, 0px))",
         lineHeight: 1.5,

@@ -484,7 +484,7 @@ function UserMessageView({ message, cwd, onOpenFile, entryId, onFork, forkEntryI
 
   return (
     <div
-      style={{ marginBottom: 16, display: "flex", flexDirection: "column", alignItems: "flex-end" }}
+      style={{ marginBottom: 10, display: "flex", flexDirection: "column", alignItems: "flex-end" }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
@@ -497,14 +497,14 @@ function UserMessageView({ message, cwd, onOpenFile, entryId, onFork, forkEntryI
             border: isEditing ? "1px solid color-mix(in srgb, var(--accent) 62%, var(--user-bg))" : "1px solid var(--user-border, rgba(59,130,246,0.2))",
             boxShadow: isEditing ? "0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent)" : undefined,
             borderRadius: 12,
-            padding: "8px 12px",
+            padding: "6px 9px",
             fontSize: "calc(14px + var(--chat-font-size-offset, 0px))",
-            lineHeight: 1.6,
+            lineHeight: 1.2,
             color: "var(--text)",
             wordBreak: "break-word",
           }}
         >
-          <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
             {imageBlocksNode}
             {skill && (
               <ExpandableBlock
@@ -829,7 +829,7 @@ function AssistantMessageView({
     <div
       data-message-role="assistant"
       data-entry-id={entryId}
-      style={{ marginBottom: 16 }}
+      style={{ marginBottom: 10 }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
@@ -839,7 +839,7 @@ function AssistantMessageView({
         tps={isStreaming ? tps : null}
       />
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
         {/* Not keyed by the entry id: a message of this run gets one when the file is
             read again, and its blocks keep their state across that read (#1184). */}
         {blockItems.map(({ block, originalIndex }) => (
@@ -1045,7 +1045,7 @@ export function ThinkingBlock({ block, duration, sessionId, entryId, blockIndex 
       display: "flex", alignItems: "flex-start", gap: 6, minWidth: 0,
       border: "1px solid var(--border)",
       borderRadius: 7,
-      padding: "6px 10px",
+      padding: "4px 8px",
       background: "var(--bg)",
       fontFamily: "var(--font-mono)",
       fontSize: "calc(11px + var(--chat-font-size-offset, 0px))",
@@ -1248,7 +1248,7 @@ function ToolCallBlock({ block, result, notRun, duration, clock, onOpenSubagent,
             gap: 7,
             flex: 1,
             minWidth: 0,
-            padding: "6px 10px",
+            padding: "5px 8px",
             background: "none",
             border: "none",
             color: "var(--text-muted)",
@@ -1322,7 +1322,7 @@ function ToolCallBlock({ block, result, notRun, duration, clock, onOpenSubagent,
         toolFields ? (
           <div
             style={{
-              padding: "6px 10px 8px",
+              padding: "4px 8px 5px",
               background: "var(--bg-subtle)",
               borderTop: divider,
             }}
@@ -1333,7 +1333,7 @@ function ToolCallBlock({ block, result, notRun, duration, clock, onOpenSubagent,
           <pre
             style={{
               margin: 0,
-              padding: "8px 10px",
+              padding: "6px 8px",
               color: "var(--text-muted)",
               fontSize: "calc(12px + var(--chat-font-size-offset, 0px))",
               lineHeight: 1.5,
@@ -1792,9 +1792,9 @@ function ResultImages({ images, isError }: { images: ImageContent[]; isError: bo
     <div
       style={{
         display: "flex",
-        gap: 8,
+        gap: 6,
         flexWrap: "wrap",
-        padding: "10px",
+        padding: "6px",
         background: "var(--bg)",
         borderTop: `1px solid ${isError ? "rgba(248,113,113,0.3)" : "rgba(34,197,94,0.15)"}`,
       }}
@@ -1815,8 +1815,8 @@ function ResultImages({ images, isError }: { images: ImageContent[]; isError: bo
               loading="lazy"
               style={{
                 display: "block",
-                maxWidth: "min(100%, 720px)",
-                maxHeight: 520,
+                maxWidth: "min(100%, 224px)",
+                maxHeight: 144,
                 borderRadius: 6,
                 objectFit: "contain",
                 border: "1px solid var(--border)",
@@ -1847,7 +1847,7 @@ function PairedResult({ text, isEmpty, isError, pending = false }: {
       <pre
         style={{
           margin: 0,
-          padding: "8px 10px",
+          padding: "6px 8px",
           color: isError ? "var(--danger)" : (isEmpty ? "var(--text-dim)" : "var(--text-muted)"),
           fontSize: "calc(12px + var(--chat-font-size-offset, 0px))",
           lineHeight: 1.5,
@@ -1877,7 +1877,7 @@ function CompactionMessageView({ message }: { message: CustomMessage }) {
   const costNotice = getTranscriptNotices(message).find((notice) => notice.kind === "summary_cost" && notice.source === "compaction");
 
   return (
-    <div style={{ marginBottom: 16 }}>
+    <div style={{ marginBottom: 10 }}>
       <div
         style={{
           border: "1px solid var(--border)",
@@ -1891,7 +1891,7 @@ function CompactionMessageView({ message }: { message: CustomMessage }) {
             display: "flex",
             alignItems: "center",
             gap: 8,
-            padding: "7px 10px",
+            padding: "5px 8px",
             borderBottom: "1px solid var(--border)",
             background: "var(--bg-panel)",
             color: "var(--text-muted)",
@@ -1903,7 +1903,7 @@ function CompactionMessageView({ message }: { message: CustomMessage }) {
           {time && <span style={{ marginLeft: "auto", color: "var(--text-dim)", fontSize: 10 }}>{time}</span>}
         </div>
 
-        <div style={{ padding: "11px 13px 12px" }}>
+        <div style={{ padding: "8px 10px" }}>
           <button
             type="button"
             aria-expanded={expanded}
@@ -2017,7 +2017,7 @@ function CustomMessageView({ message, cwd, onOpenFile }: { message: CustomMessag
 
   return (
     <div
-      style={{ marginBottom: 16 }}
+      style={{ marginBottom: 10 }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
@@ -2034,7 +2034,7 @@ function CustomMessageView({ message, cwd, onOpenFile }: { message: CustomMessag
             display: "flex",
             alignItems: "center",
             gap: 8,
-            padding: "7px 10px",
+            padding: "5px 8px",
             borderBottom: contentExpanded ? "1px solid var(--border)" : "none",
             background: "var(--bg-panel)",
             color: "var(--text-muted)",
@@ -2077,7 +2077,7 @@ function CustomMessageView({ message, cwd, onOpenFile }: { message: CustomMessag
 
         {contentExpanded && (
           <>
-            <div style={{ padding: "6px 9px" }}>
+            <div style={{ padding: "4px 7px" }}>
               {images.length > 0 && (
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: text ? 8 : 0 }}>
                   {images.map((img, i) => {
@@ -2103,7 +2103,7 @@ function CustomMessageView({ message, cwd, onOpenFile }: { message: CustomMessag
               <pre
                 style={{
                   margin: 0,
-                  padding: "9px 10px",
+                  padding: "6px 8px",
                   borderTop: "1px solid var(--border)",
                   background: "var(--bg)",
                   color: "var(--text-muted)",
@@ -2183,7 +2183,7 @@ function getWrittenFileText(block: ToolCallContent): string | null {
 }
 
 const TOOL_FIELD_LABEL: CSSProperties = {
-  padding: "4px 12px 4px 0",
+  padding: "2px 8px 2px 0",
   color: "var(--text-dim)",
   fontSize: "calc(11px + var(--chat-font-size-offset, 0px))",
   whiteSpace: "nowrap",
@@ -2191,7 +2191,7 @@ const TOOL_FIELD_LABEL: CSSProperties = {
 };
 
 const TOOL_FIELD_VALUE: CSSProperties = {
-  padding: "4px 0",
+  padding: "2px 0",
   color: "var(--text-muted)",
   fontSize: "calc(12px + var(--chat-font-size-offset, 0px))",
   fontFamily: "var(--font-mono)",
@@ -2201,7 +2201,7 @@ const TOOL_FIELD_VALUE: CSSProperties = {
 // A value with newlines of its own keeps them, scrolled in place.
 const TOOL_FIELD_BLOCK: CSSProperties = {
   margin: 0,
-  padding: "8px 10px",
+  padding: "6px 8px",
   maxHeight: 260,
   overflow: "auto",
   border: "1px solid var(--border)",

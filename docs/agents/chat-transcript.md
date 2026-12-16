@@ -2,6 +2,9 @@
 
 How the chat renders a session (messages, tool cards, Markdown, code, notices, streaming) and the composer's behavior. Session runtime, events and branching are in [sessions.md](sessions.md).
 
+## Compact transcript spacing
+Message rows use a 10px bottom gap and assistant blocks a 5px gap; card bodies use 4–6px vertical and 7–9px horizontal padding. `.chat-content` supplies the compact Markdown spacing variables in `app/globals.css`; `CodeBlock` uses the same padding for streaming and highlighted code. Chat prose uses a 1.2 line height, 2px paragraph gaps and tighter heading/list margins. Keep the fallback spacing for Markdown rendered outside the chat, and preserve action-button sizes and the shared transcript/composer column gutters.
+
 ## ToolCall field normalization
 Pi stores `{type:"toolCall", id, name, arguments}`; `ToolCallContent` uses `{toolCallId, toolName, input}`. `normalizeToolCalls()` (`lib/normalize.ts`) converts in both `session-reader.ts` (file load) and `handleAgentEvent` (`hooks/useAgentSession.ts`, streaming).
 

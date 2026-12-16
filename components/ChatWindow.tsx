@@ -261,7 +261,7 @@ function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, cost, ca
   const cacheMissText = cacheMisses && !(expanded || reveal) ? cacheMissSummaryText(t, cacheMisses) : undefined;
 
   return (
-    <div style={{ marginBottom: 14 }}>
+    <div style={{ marginBottom: 8 }}>
       <button
         type="button"
         aria-expanded={expanded || reveal}
@@ -293,7 +293,7 @@ function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, cost, ca
         </span>
       </button>
       {(expanded || reveal) && (
-        <div style={{ marginTop: 8 }}>
+        <div style={{ marginTop: 5 }}>
           {children}
         </div>
       )}

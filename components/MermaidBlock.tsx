@@ -445,7 +445,7 @@ export const CodeBlock = memo(function CodeBlock({ code, lang, headerAction, isS
         <pre
           style={{
             margin: 0,
-            padding: "11px 13px",
+            padding: "var(--chat-code-padding, 11px 13px)",
             fontSize: "calc(12.5px + var(--chat-font-size-offset, 0px))",
             lineHeight: 1.62,
             whiteSpace: "pre-wrap",
@@ -464,7 +464,7 @@ export const CodeBlock = memo(function CodeBlock({ code, lang, headerAction, isS
           renderer={renderCodeLines}
           customStyle={{
             margin: 0,
-            padding: "11px 13px",
+            padding: "var(--chat-code-padding, 11px 13px)",
             fontSize: "calc(12.5px + var(--chat-font-size-offset, 0px))",
             lineHeight: 1.62,
             fontWeight: "var(--font-mono-weight)",
