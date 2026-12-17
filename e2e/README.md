@@ -33,6 +33,13 @@ Coverage:
 - Compact Markdown stays free of spurious vertical scrollbars across fonts and
   sizes; short user messages fit their wrappers and long messages still scroll
   (`chat-markdown-overflow.mjs`, also runnable alone with a browser channel).
+- File previews share reading typography across source languages, CSV/TSV,
+  frontmatter and converted DOCX; table rows resize without breaking virtual
+  scrolling, DOCX preferences update without reloading, and media toolbars fit
+  narrow panes. Run `node e2e/file-preview-appearance.mjs` for the isolated browser
+  fixture, with `PLAYWRIGHT_CHANNEL=msedge` when using installed Edge. It also
+  checks toolbar Copy all for raw text, large files, virtualized tables, drafts
+  and DOCX, plus clipboard refusal without a false success indicator.
 - Chat width and font size persist, existing drafts resize, and short settings
   panels keep every language option reachable on desktop and mobile.
 - Interface/chat and monospace font lists and weights apply live, survive

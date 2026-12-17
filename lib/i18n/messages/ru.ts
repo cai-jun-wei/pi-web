@@ -738,6 +738,8 @@ export const ruLocale: LocalePlugin = {
     "files.discardEdit": "Отменить несохранённые изменения в {file}?",
     "files.changedOnDisk": "Файл изменился на диске.",
     "files.reloadFromDisk": "Перезагрузить",
+    "files.copyAll": "Копировать всё",
+    "files.copyFailed": "Не удалось скопировать: {error}",
     "files.copyText": "Копировать текст",
     "files.copied": "Скопировано",
     "files.saveFailed": "Не удалось сохранить: {error}",

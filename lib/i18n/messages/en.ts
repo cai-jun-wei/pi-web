@@ -738,6 +738,8 @@ export const enMessages = {
   "files.discardEdit": "Discard unsaved changes to {file}?",
   "files.changedOnDisk": "The file changed on disk.",
   "files.reloadFromDisk": "Reload",
+  "files.copyAll": "Copy all",
+  "files.copyFailed": "Could not copy: {error}",
   "files.copyText": "Copy text",
   "files.copied": "Copied",
   "files.saveFailed": "Could not save: {error}",

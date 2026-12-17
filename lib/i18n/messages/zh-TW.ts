@@ -738,6 +738,8 @@ export const zhTWLocale: LocalePlugin = {
     "files.discardEdit": "捨棄對 {file} 未儲存的修改？",
     "files.changedOnDisk": "檔案已在磁碟上被修改。",
     "files.reloadFromDisk": "重新載入",
+    "files.copyAll": "複製全部",
+    "files.copyFailed": "複製失敗：{error}",
     "files.copyText": "複製文字",
     "files.copied": "已複製",
     "files.saveFailed": "儲存失敗：{error}",

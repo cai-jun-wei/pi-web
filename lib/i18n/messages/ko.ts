@@ -738,6 +738,8 @@ export const koLocale: LocalePlugin = {
     "files.discardEdit": "{file}의 저장하지 않은 변경 사항을 버릴까요?",
     "files.changedOnDisk": "디스크에서 파일이 변경되었습니다.",
     "files.reloadFromDisk": "다시 불러오기",
+    "files.copyAll": "모두 복사",
+    "files.copyFailed": "복사 실패: {error}",
     "files.copyText": "텍스트 복사",
     "files.copied": "복사됨",
     "files.saveFailed": "저장하지 못했습니다: {error}",

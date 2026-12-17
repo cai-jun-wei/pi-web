@@ -215,7 +215,7 @@ function displayColumns(value: string): number {
  * spends the panel on empty space, and sampling keeps a large file's
  * measurement from scanning every cell.
  */
-export function measureColumnWidths(columns: readonly string[], rows: readonly string[][]): number[] {
+export function measureColumnWidths(columns: readonly string[], rows: readonly string[][], fontSize = 12): number[] {
   const step = Math.max(1, Math.ceil(rows.length / MEASURE_SAMPLE_ROWS));
   return columns.map((column, columnIndex) => {
     let widest = displayColumns(column);
@@ -226,7 +226,7 @@ export function measureColumnWidths(columns: readonly string[], rows: readonly s
         if (columnsUsed > widest) widest = columnsUsed;
       }
     }
-    const width = Math.ceil(widest * CHAR_WIDTH_PX + CELL_PADDING_PX);
+    const width = Math.ceil(widest * CHAR_WIDTH_PX * fontSize / 12 + CELL_PADDING_PX);
     return Math.min(Math.max(width, MIN_COLUMN_WIDTH), MAX_COLUMN_WIDTH);
   });
 }

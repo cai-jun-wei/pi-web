@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useChatAppearance } from "@/hooks/useChatAppearance";
+import { FILE_CODE_STYLE } from "@/lib/file-viewer-source";
 import { measureColumnWidths, parseDelimitedTable, visibleRowRange } from "@/lib/delimited-table";
 
-const ROW_HEIGHT = 26;
+const INITIAL_ROW_HEIGHT = 26;
 const GUTTER_WIDTH = 56;
 const OVERSCAN_ROWS = 20;
 
 const ROW: CSSProperties = {
   display: "flex",
-  height: ROW_HEIGHT,
+  height: "calc(var(--chat-content-font-size, 12px) * var(--chat-content-line-height, 1.5) + 8px)",
   boxSizing: "border-box",
   borderBottom: "1px solid var(--border)",
 };
@@ -30,7 +32,7 @@ const GUTTER: CSSProperties = {
   color: "var(--text-dim)",
   background: "var(--bg-panel)",
   borderRight: "1px solid var(--border)",
-  fontSize: 11,
+  fontSize: "calc(var(--chat-content-font-size, 12px) - 2px)",
   fontVariantNumeric: "tabular-nums",
   userSelect: "none",
 };
@@ -39,7 +41,8 @@ const CELL: CSSProperties = {
   boxSizing: "border-box",
   flexShrink: 0,
   padding: "0 10px",
-  lineHeight: `${ROW_HEIGHT - 1}px`,
+  display: "flex",
+  alignItems: "center",
   whiteSpace: "nowrap",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -66,8 +69,11 @@ export function DelimitedTable({
   complete: boolean;
   scrollRef: RefObject<HTMLElement | null>;
 }) {
+  const { fontSize } = useChatAppearance();
+  const headerRef = useRef<HTMLDivElement | null>(null);
+  const [rowHeight, setRowHeight] = useState(INITIAL_ROW_HEIGHT);
   const table = useMemo(() => parseDelimitedTable(content, filePath, complete), [complete, content, filePath]);
-  const widths = useMemo(() => measureColumnWidths(table.columns, table.rows), [table]);
+  const widths = useMemo(() => measureColumnWidths(table.columns, table.rows, fontSize), [fontSize, table]);
   const totalWidth = useMemo(() => widths.reduce((sum, width) => sum + width, GUTTER_WIDTH), [widths]);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
@@ -81,6 +87,8 @@ export function DelimitedTable({
     const sync = () => {
       setScrollTop(element.scrollTop);
       setViewportHeight(element.clientHeight);
+      const height = headerRef.current?.getBoundingClientRect().height;
+      if (height) setRowHeight(height);
     };
     const handleScroll = () => {
       if (frame !== null) return;
@@ -93,6 +101,7 @@ export function DelimitedTable({
     element.addEventListener("scroll", handleScroll, { passive: true });
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync);
     observer?.observe(element);
+    if (headerRef.current) observer?.observe(headerRef.current);
     return () => {
       element.removeEventListener("scroll", handleScroll);
       observer?.disconnect();
@@ -105,8 +114,8 @@ export function DelimitedTable({
   // The header row sits above the first body row.
   const { start, end } = visibleRowRange(
     table.rows.length,
-    ROW_HEIGHT,
-    scrollTop - ROW_HEIGHT,
+    rowHeight,
+    scrollTop - rowHeight,
     viewportHeight,
     OVERSCAN_ROWS,
   );
@@ -118,14 +127,14 @@ export function DelimitedTable({
         key={index}
         role="row"
         aria-rowindex={index + 2}
-        style={{ ...ROW, position: "absolute", top: index * ROW_HEIGHT, left: 0, width: totalWidth }}
+        style={{ ...ROW, height: rowHeight, position: "absolute", top: index * rowHeight, left: 0, width: totalWidth }}
       >
         <div role="rowheader" style={GUTTER}>{table.rowLines[index]}</div>
         {widths.map((width, cellIndex) => {
           const value = row[cellIndex] ?? "";
           return (
             <div key={cellIndex} role="cell" style={{ ...CELL, width }} title={value || undefined}>
-              {value}
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{value}</span>
             </div>
           );
         })}
@@ -139,16 +148,15 @@ export function DelimitedTable({
       aria-rowcount={table.rows.length + 1}
       aria-colcount={table.columns.length}
       style={{
+        ...FILE_CODE_STYLE,
         width: totalWidth,
         minWidth: "100%",
-        fontFamily: "var(--font-mono)",
-        fontWeight: "var(--font-mono-weight)",
-        fontSize: 12,
         color: "var(--text-muted)",
         background: "var(--bg)",
       }}
     >
       <div
+        ref={headerRef}
         role="row"
         aria-rowindex={1}
         style={{
@@ -165,11 +173,11 @@ export function DelimitedTable({
         <div role="rowheader" style={GUTTER}>{table.headerLine}</div>
         {table.columns.map((column, index) => (
           <div key={index} role="columnheader" style={{ ...CELL, width: widths[index] }} title={column || undefined}>
-            {column}
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{column}</span>
           </div>
         ))}
       </div>
-      <div style={{ position: "relative", height: table.rows.length * ROW_HEIGHT }}>
+      <div style={{ position: "relative", height: table.rows.length * rowHeight }}>
         {rows}
       </div>
     </div>

@@ -207,6 +207,7 @@ Files: `lib/markdown.ts` (`markdownClobberPrefix`, `rehypeMatchClobberedIds`, `j
 
 ## Copy buttons and a refused copy (`lib/clipboard.ts`)
 - The UI's copy buttons and `/copy` use `copyText()`. A page that is not a secure context (`http://` on a LAN address) has no `navigator.clipboard`, so it copies through a hidden `<textarea>` and `document.execCommand("copy")`; that call answers whether the copy happened, and a `false` (or a throw) rejects, the textarea removed either way. Chrome answers `false` once the click's user activation is over 5 s old (measured); ignoring it made a caller claim "Copied" for text that never left the page.
+- Promised text (a file read) uses `ClipboardItem` with promised `text/plain` data where available, so `clipboard.write()` starts during the user's click even on Safari. Other browsers wait for the text then take the same string-copy path. Plain strings still call `writeText()` immediately.
 - A caller must handle that rejection, and `navigator.clipboard.writeText`'s own (no focus, denied permission): `copyText(x).then(onCopied, () => {})` as the buttons do (the label simply stays as it was), or `/copy`'s `await` inside the slash handler's `try`, which turns it into an error notice. A chain with only a success handler turns a refusal into an unhandled rejection, which `next dev` raises as a Runtime Error overlay over the page.
 
 ## Long thinking renders in pieces (`ThinkingBlock` in `components/MessageView.tsx`, `lib/message-display.ts`)

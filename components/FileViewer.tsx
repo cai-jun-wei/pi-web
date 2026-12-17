@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useLayoutEffect, useState, useRef, useCallback, useMemo, type MouseEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useState, useRef, useCallback, useMemo, type MouseEvent, type ReactNode } from "react";
 import type { SyntaxHighlighterProps } from "react-syntax-highlighter";
 import SyntaxHighlighter from "react-syntax-highlighter/dist/esm/prism-light";
 import renderSyntaxNode from "react-syntax-highlighter/dist/esm/create-element";
@@ -21,6 +21,7 @@ import {
 import { getFileDirectory, getFileName, getRelativeFilePath } from "@/lib/file-paths";
 import { fileVersion, fileVersionChanged } from "@/lib/file-version";
 import { injectSandboxedHtmlPolyfill } from "@/lib/html-sandbox-polyfill";
+import { syncDocxPreviewAppearance } from "@/lib/docx-preview";
 import { HIDDEN_PAGE_GRACE_MS, usePageHiddenFor } from "@/hooks/usePageHidden";
 import { trackEventSource } from "@/lib/page-debug";
 import { getFileApiUrl, useFileWatch, useWatchRecovery } from "@/hooks/useFileWatch";
@@ -34,6 +35,8 @@ import { DelimitedTable } from "./DelimitedTable";
 import { FrontmatterCard } from "./FrontmatterCard";
 import { FileTextEditor } from "./FileTextEditor";
 import { copyText } from "@/lib/clipboard";
+import { readFileTextForCopy } from "@/lib/file-copy";
+import { FileCopyButton } from "./FileCopyButton";
 import {
   endFileDraft,
   getFileDraft,
@@ -573,7 +576,7 @@ export function DiffView({
   const hasChanges = diff.some((l) => l.type !== "gap" && isChange(l));
   if (!hasChanges) {
     return (
-      <div style={{ padding: "12px 16px", fontSize: 12, color: "var(--text-dim)", fontFamily: "var(--font-mono)" }}>
+      <div className="file-viewer-message" style={{ padding: "12px 16px", color: "var(--text-dim)" }}>
         {t("i18n.noChanges")}
       </div>
     );
@@ -688,7 +691,7 @@ export function SplitDiffView({
   const isChange = (row: DiffRow) => row.left.type !== "context" || row.right.type !== "context";
   if (!rows.some((row) => row.type !== "gap" && isChange(row))) {
     return (
-      <div style={{ padding: "12px 16px", fontSize: 12, color: "var(--text-dim)", fontFamily: "var(--font-mono)" }}>
+      <div className="file-viewer-message" style={{ padding: "12px 16px", color: "var(--text-dim)" }}>
         {t("i18n.noChanges")}
       </div>
     );
@@ -764,6 +767,26 @@ export function SplitDiffView({
 // SOURCE_HIGHLIGHT_MAX_LINES lines again.
 const MemoizedDiffView = memo(DiffView);
 
+function FilePreviewToolbar({ filePath, cwd, sourceSessionId, watching, metadata, copyButton }: Pick<Props, "filePath" | "cwd" | "sourceSessionId"> & { watching: boolean; metadata: string; copyButton?: ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <div className="file-viewer-toolbar">
+      <span className="file-viewer-path" style={{ fontFamily: "var(--font-mono)" }} title={filePath}>
+        {getRelativeFilePath(filePath, cwd)}
+      </span>
+      <span className="file-viewer-meta" title={metadata}>{metadata}</span>
+      <span
+        title={watching ? t("i18n.liveSync") : t("i18n.notWatching")}
+        aria-label={watching ? t("i18n.liveSync") : t("i18n.notWatching")}
+        className="file-viewer-live-indicator"
+        style={{ background: watching ? "var(--success)" : "var(--border)" }}
+      />
+      {copyButton}
+      <DownloadLink filePath={filePath} sourceSessionId={sourceSessionId} />
+    </div>
+  );
+}
+
 function ImageViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Props) {
   const { t } = useI18n();
   const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(null);
@@ -781,43 +804,10 @@ function ImageViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 12,
-          padding: "4px 16px",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 11,
-          color: "var(--text-dim)",
-          background: "var(--bg)",
-          flexShrink: 0,
-        }}
-      >
-        <span style={{ fontFamily: "var(--font-mono)" }} title={filePath}>
-          {getRelativeFilePath(filePath, cwd)}
-        </span>
-        <span style={{ marginLeft: "auto" }}>{ext || "image"}</span>
-        {naturalSize && <span>{naturalSize.w} × {naturalSize.h}</span>}
-        {formatSizeStr && <span>{formatSizeStr}</span>}
-        <span
-          title={watching ? t("i18n.liveSync") : t("i18n.notWatching")}
-          style={{ display: "flex", alignItems: "center", gap: 4, color: watching ? "var(--success)" : "var(--text-dim)" }}
-        >
-          <span
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: "50%",
-              background: watching ? "var(--success)" : "var(--border)",
-              display: "inline-block",
-              boxShadow: watching ? "0 0 4px var(--success)" : "none",
-            }}
-          />
-          {watching ? "live" : "static"}
-        </span>
-        <DownloadLink filePath={filePath} sourceSessionId={sourceSessionId} />
-      </div>
+      <FilePreviewToolbar
+        filePath={filePath} cwd={cwd} sourceSessionId={sourceSessionId} watching={watching}
+        metadata={[ext || "image", naturalSize && `${naturalSize.w} × ${naturalSize.h}`, formatSizeStr].filter(Boolean).join(" · ")}
+      />
       <div
         style={{
           flex: 1,
@@ -834,7 +824,7 @@ function ImageViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
         }}
       >
         {error ? (
-          <div style={{ color: "var(--danger)", fontSize: 13 }}>{error}</div>
+          <div className="file-viewer-message" style={{ color: "var(--danger)" }}>{error}</div>
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -881,43 +871,10 @@ function AudioViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 12,
-          padding: "4px 16px",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 11,
-          color: "var(--text-dim)",
-          background: "var(--bg)",
-          flexShrink: 0,
-        }}
-      >
-        <span style={{ fontFamily: "var(--font-mono)" }} title={filePath}>
-          {getRelativeFilePath(filePath, cwd)}
-        </span>
-        <span style={{ marginLeft: "auto" }}>{ext || "audio"}</span>
-        {duration != null && <span>{formatDuration(duration)}</span>}
-        {size != null && <span>{formatSize(size)}</span>}
-        <span
-          title={watching ? t("i18n.liveSync") : t("i18n.notWatching")}
-          style={{ display: "flex", alignItems: "center", gap: 4, color: watching ? "var(--success)" : "var(--text-dim)" }}
-        >
-          <span
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: "50%",
-              background: watching ? "var(--success)" : "var(--border)",
-              display: "inline-block",
-              boxShadow: watching ? "0 0 4px var(--success)" : "none",
-            }}
-          />
-          {watching ? "live" : "static"}
-        </span>
-        <DownloadLink filePath={filePath} sourceSessionId={sourceSessionId} />
-      </div>
+      <FilePreviewToolbar
+        filePath={filePath} cwd={cwd} sourceSessionId={sourceSessionId} watching={watching}
+        metadata={[ext || "audio", duration != null && formatDuration(duration), size != null && formatSize(size)].filter(Boolean).join(" · ")}
+      />
       <div
         style={{
           flex: 1,
@@ -930,7 +887,7 @@ function AudioViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
       >
         <div style={{ width: "min(680px, 100%)" }}>
           {error && (
-            <div style={{ color: "var(--danger)", fontSize: 13, marginBottom: 12, textAlign: "center" }}>
+            <div className="file-viewer-message" style={{ color: "var(--danger)", marginBottom: 12, textAlign: "center" }}>
               {error}
             </div>
           )}
@@ -964,43 +921,10 @@ function VideoViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 12,
-          padding: "4px 16px",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 11,
-          color: "var(--text-dim)",
-          background: "var(--bg)",
-          flexShrink: 0,
-        }}
-      >
-        <span style={{ fontFamily: "var(--font-mono)" }} title={filePath}>
-          {getRelativeFilePath(filePath, cwd)}
-        </span>
-        <span style={{ marginLeft: "auto" }}>{ext || "video"}</span>
-        {duration != null && <span>{formatDuration(duration)}</span>}
-        {size != null && <span>{formatSize(size)}</span>}
-        <span
-          title={watching ? t("i18n.liveSync") : t("i18n.notWatching")}
-          style={{ display: "flex", alignItems: "center", gap: 4, color: watching ? "var(--success)" : "var(--text-dim)" }}
-        >
-          <span
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: "50%",
-              background: watching ? "var(--success)" : "var(--border)",
-              display: "inline-block",
-              boxShadow: watching ? "0 0 4px var(--success)" : "none",
-            }}
-          />
-          {watching ? "live" : "static"}
-        </span>
-        <DownloadLink filePath={filePath} sourceSessionId={sourceSessionId} />
-      </div>
+      <FilePreviewToolbar
+        filePath={filePath} cwd={cwd} sourceSessionId={sourceSessionId} watching={watching}
+        metadata={[ext || "video", duration != null && formatDuration(duration), size != null && formatSize(size)].filter(Boolean).join(" · ")}
+      />
       <div
         style={{
           flex: 1,
@@ -1014,7 +938,7 @@ function VideoViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
       >
         <div style={{ width: "min(960px, 100%)", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: 0 }}>
           {error && (
-            <div style={{ color: "var(--danger)", fontSize: 13, marginBottom: 12, textAlign: "center" }}>
+            <div className="file-viewer-message" style={{ color: "var(--danger)", marginBottom: 12, textAlign: "center" }}>
               {error}
             </div>
           )}
@@ -1038,6 +962,18 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
   const { t } = useI18n();
   const ext = getFileExt(filePath);
   const isPdf = ext === "pdf";
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const previewRef = useRef<HTMLIFrameElement | null>(null);
+  const syncAppearance = useCallback(() => {
+    if (!isPdf && previewRef.current) syncDocxPreviewAppearance(previewRef.current, document);
+  }, [isPdf]);
+  useEffect(() => {
+    if (isPdf) return;
+    syncAppearance();
+    const observer = new MutationObserver(syncAppearance);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class", "data-theme"] });
+    return () => observer.disconnect();
+  }, [isPdf, syncAppearance]);
   const { watching, bust, size, error } = useFileWatch({
     filePath,
     sourceSessionId,
@@ -1051,54 +987,42 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 12,
-          padding: "4px 16px",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 11,
-          color: "var(--text-dim)",
-          background: "var(--bg)",
-          flexShrink: 0,
-        }}
-      >
-        <span style={{ fontFamily: "var(--font-mono)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={filePath}>
-          {getRelativeFilePath(filePath, cwd)}
-        </span>
-        <span style={{ marginLeft: "auto" }}>{ext === "docx" ? "docx preview" : "pdf"}</span>
-        {size != null && <span>{formatSize(size)}</span>}
-        <DownloadLink filePath={filePath} sourceSessionId={sourceSessionId} />
-        <span
-          title={watching ? t("i18n.liveSync") : t("i18n.notWatching")}
-          style={{ display: "flex", alignItems: "center", gap: 4, color: watching ? "var(--success)" : "var(--text-dim)", flexShrink: 0 }}
-        >
-          <span
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: "50%",
-              background: watching ? "var(--success)" : "var(--border)",
-              display: "inline-block",
-              boxShadow: watching ? "0 0 4px var(--success)" : "none",
+      <FilePreviewToolbar
+        filePath={filePath} cwd={cwd} sourceSessionId={sourceSessionId} watching={watching}
+        metadata={[ext, size != null && formatSize(size)].filter(Boolean).join(" · ")}
+        copyButton={!isPdf && (
+          <FileCopyButton
+            key={filePath}
+            readText={() => {
+              setCopyError(null);
+              const content = previewRef.current?.contentDocument?.querySelector<HTMLElement>(".docx-content");
+              if (!content) throw new Error(t("i18n.loading"));
+              return content.innerText;
             }}
+            onError={failure => setCopyError(t("files.copyFailed", { error: errorMessage(failure) }))}
           />
-          {watching ? "live" : "static"}
-        </span>
-      </div>
+        )}
+      />
+      {copyError && (
+        <div className="file-editor-notice" role="alert">
+          <span>{copyError}</span>
+          <button type="button" className="file-viewer-mode-button" onClick={() => setCopyError(null)}>{t("i18n.close")}</button>
+        </div>
+      )}
       <div style={{ flex: 1, minHeight: 0, background: "var(--bg-panel)" }}>
         {error ? (
-          <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, color: "var(--danger)", fontSize: 13, textAlign: "center" }}>
+          <div className="file-viewer-message" style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, color: "var(--danger)", textAlign: "center" }}>
             {error}
           </div>
         ) : (
           <iframe
+            ref={previewRef}
+            onLoad={syncAppearance}
             key={previewUrl}
             src={previewUrl}
             sandbox={isPdf ? undefined : "allow-same-origin"}
             title={t("i18n.previewFile", { file: getFileName(filePath) })}
-            style={{ width: "100%", height: "100%", border: "none", background: isPdf ? "var(--bg)" : "#eef1f5" }}
+            style={{ width: "100%", height: "100%", border: "none", background: "var(--bg)" }}
           />
         )}
       </div>
@@ -1854,7 +1778,7 @@ function TextFileViewer({
 
   if (loading || (requestedInitialDisplayMode === "diff" && gitDiffLoading && !data)) {
     return (
-      <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", fontSize: 13 }}>
+      <div className="file-viewer-message" style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)" }}>
         {t("i18n.loading")}
       </div>
     );
@@ -1862,7 +1786,7 @@ function TextFileViewer({
 
   if (error && !isDeletedDiff && !editing) {
     return (
-      <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--danger)", fontSize: 13 }}>
+      <div className="file-viewer-message" style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--danger)" }}>
         {error}
       </div>
     );
@@ -1890,20 +1814,7 @@ function TextFileViewer({
 
   return (
     <div className="file-viewer-shell" style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden", position: "relative" }}>
-      <div
-        className="file-viewer-toolbar"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "5px 12px",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 11,
-          color: "var(--text-dim)",
-          background: "var(--bg)",
-          flexShrink: 0,
-        }}
-      >
+      <div className="file-viewer-toolbar">
         <span className="file-viewer-path" style={{ fontFamily: "var(--font-mono)" }} title={filePath}>
           {getRelativeFilePath(filePath, cwd)}
         </span>
@@ -2055,6 +1966,19 @@ function TextFileViewer({
               <FolderOpenIcon size={14} />
             </button>
           )}
+          {(editing || (!isBinary && !isDeletedDiff)) && (
+            <FileCopyButton
+              key={filePath}
+              readText={signal => {
+                setRevealError(null);
+                const currentDraft = getFileDraft(filePath);
+                if (currentDraft) return currentDraft.text;
+                if (data && !data.truncated) return data.content;
+                return readFileTextForCopy(getFileApiUrl(filePath, "read", sourceSessionId), signal);
+              }}
+              onError={failure => setRevealError(t("files.copyFailed", { error: errorMessage(failure) }))}
+            />
+          )}
           {!isDeletedDiff && <DownloadLink filePath={filePath} sourceSessionId={sourceSessionId} />}
         </div>
       </div>
@@ -2146,7 +2070,7 @@ function TextFileViewer({
             layout={diffLayout}
           />
         ) : isHtml && effectiveDisplayMode === "preview" && data?.truncated && !htmlFull?.text ? (
-          <div style={{ padding: 24, color: "var(--text-dim)", fontSize: 12 }}>
+          <div className="file-viewer-message" style={{ padding: 24, color: "var(--text-dim)" }}>
             {htmlFull?.error ?? t("i18n.loading")}
           </div>
         ) : isHtml && effectiveDisplayMode === "preview" ? (
@@ -2180,7 +2104,7 @@ function TextFileViewer({
           />
         ) : isBinary ? (
           // Decoded bytes are noise; opening a file never downloads it on its own (#1401).
-          <div style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, padding: 24, color: "var(--text-muted)", fontSize: 13, textAlign: "center" }}>
+          <div className="file-viewer-message" style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, padding: 24, color: "var(--text-muted)", textAlign: "center" }}>
             <span>{t("files.binaryNoPreview")}</span>
             {fileManagerPlatform && (
               <button
