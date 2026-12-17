@@ -8,7 +8,7 @@
 // both sides apply, so the client can apply a change optimistically exactly as
 // the server will. Client-safe: no Node imports.
 
-import { isBookmarkColor, type BookmarkColor } from "./bookmark-colors";
+import { bookmarkColorOf, isBookmarkColor, type BookmarkColor } from "./bookmark-colors";
 
 export const SESSION_UI_STATE_VERSION = 1;
 /** The session ids pi writes (UUIDs); same as `lib/session-reader.ts`. */
@@ -206,7 +206,7 @@ function normalizeFamily(value: unknown): SessionUiFamilyState | null {
   if (isTimestamp(value.archivedAt)) family.archivedAt = value.archivedAt;
   if (isTimestamp(value.bookmarkedAt)) {
     family.bookmarkedAt = value.bookmarkedAt;
-    if (isBookmarkColor(value.bookmarkColor)) family.bookmarkColor = value.bookmarkColor;
+    if (isBookmarkColor(value.bookmarkColor) || value.bookmarkColor === "gray") family.bookmarkColor = bookmarkColorOf(value.bookmarkColor);
   }
   return Object.keys(family).length === 0 ? null : family;
 }
@@ -339,7 +339,7 @@ export function parseSessionUiStateRequest(body: unknown): ParseResult {
       const flag = flags[0];
       const value = body[flag];
       if (typeof value !== "boolean") return { ok: false, error: `${flag} must be a boolean` };
-      if (hasOwn(body, "bookmarkColor") && (flag !== "bookmarked" || !value || !isBookmarkColor(body.bookmarkColor))) {
+      if (hasOwn(body, "bookmarkColor") && (flag !== "bookmarked" || !value || (!isBookmarkColor(body.bookmarkColor) && body.bookmarkColor !== "gray"))) {
         return { ok: false, error: "bookmarkColor must be a preset color and requires bookmarked: true" };
       }
       const ids = parseIds(body.ids);
@@ -350,7 +350,7 @@ export function parseSessionUiStateRequest(body: unknown): ParseResult {
           ? { action: "set", ids: ids.ids, pinned: value }
           : flag === "archived"
             ? { action: "set", ids: ids.ids, archived: value }
-            : { action: "set", ids: ids.ids, bookmarked: value, ...(isBookmarkColor(body.bookmarkColor) ? { bookmarkColor: body.bookmarkColor } : {}) },
+            : { action: "set", ids: ids.ids, bookmarked: value, ...(hasOwn(body, "bookmarkColor") ? { bookmarkColor: bookmarkColorOf(body.bookmarkColor) } : {}) },
       };
     }
     case "restore": {

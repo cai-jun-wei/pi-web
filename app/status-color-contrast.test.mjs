@@ -6,7 +6,8 @@ import { DARK_THEMES, LIGHT_THEMES } from "../lib/theme.ts";
 // Status text (--danger / --warning / --success) and a diff's changed lines must read in
 // every theme: WCAG AA (4.5:1) on the surfaces they sit on, and a changed line's text on
 // its tint over them. e2e/themes.mjs checks the body text against the live page.
-const css = readFileSync(new URL("./globals.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const sidebarCss = readFileSync(new URL("./sidebar.css", import.meta.url), "utf8");
+const css = (readFileSync(new URL("./globals.css", import.meta.url), "utf8") + sidebarCss).replace(/\/\*[\s\S]*?\*\//g, "");
 
 /** The top-level rules (not those inside @media or @supports), in source order. */
 function topLevelRules(source) {
@@ -90,16 +91,12 @@ const SURFACES = ["bg", "bg-panel", "tool-bg", "assistant-bg"];
 const DIFF_TINTS = { danger: "diff-removed-bg", success: "diff-added-bg" };
 
 for (const theme of [...LIGHT_THEMES, ...DARK_THEMES]) {
-  test(`${theme}: bookmark icons stay visible on normal, hovered and selected rows`, () => {
+  test(`${theme}: vivid bookmark icons have contrasting outlines on every row state`, () => {
     const variables = themeVariables(theme);
-    const palette = Object.fromEntries(["warning", "danger", "success", "ansi-blue", "ansi-magenta", "ansi-cyan", "text-muted"].map((token) => [token, parseColor(variables[token]).rgb]));
-    // The pink swatch mixes the themed red and magenta equally in sRGB.
-    palette.pink = palette.danger.map((channel, index) => (channel + palette["ansi-magenta"][index]) / 2);
-    for (const [token, foreground] of Object.entries(palette)) {
-      for (const surface of ["bg", "bg-panel", "bg-hover", "bg-selected"]) {
-        const ratio = contrast(foreground, parseColor(variables[surface]).rgb);
-        assert.ok(ratio >= 3, `--${token} on --${surface}: ${ratio.toFixed(2)}:1`);
-      }
+    const outline = parseColor(variables.text).rgb;
+    for (const surface of ["bg", "bg-panel", "bg-hover", "bg-selected"]) {
+      const ratio = contrast(outline, parseColor(variables[surface]).rgb);
+      assert.ok(ratio >= 3, `bookmark outline on --${surface}: ${ratio.toFixed(2)}:1`);
     }
   });
   test(`${theme}: status colors and diff lines meet WCAG AA`, () => {
@@ -118,6 +115,43 @@ for (const theme of [...LIGHT_THEMES, ...DARK_THEMES]) {
     }
   });
 }
+
+/** CIELAB under D65: checks hue/lightness separation, beyond comparing RGB codes. */
+function lab([red, green, blue]) {
+  const [r, g, b] = [red, green, blue].map((channel) => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  const xyz = [
+    (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047,
+    0.2126729 * r + 0.7151522 * g + 0.072175 * b,
+    (0.0193339 * r + 0.119192 * g + 0.9503041 * b) / 1.08883,
+  ];
+  const [x, y, z] = xyz.map((value) => value > 0.008856 ? Math.cbrt(value) : 7.787 * value + 16 / 116);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+test("eight bookmark colors stay vivid and perceptually separated, with a themed outline", () => {
+  const variables = themeVariables("light");
+  const colors = ["amber", "orange", "red", "pink", "purple", "blue", "cyan", "green"];
+  const palette = colors.map((name) => {
+    const rgb = parseColor(variables[`bookmark-${name}`]).rgb;
+    const max = Math.max(...rgb);
+    assert.ok((max - Math.min(...rgb)) / max >= 0.8, `${name}: saturation`);
+    assert.ok(max / 255 >= 0.8, `${name}: brightness`);
+    assert.match(sidebarCss, new RegExp(`\\.bookmark-color-${name}[^\\{]*\\{[^\\}]*color: var\\(--bookmark-${name}\\)`));
+    return { name, lab: lab(rgb) };
+  });
+  for (let i = 0; i < palette.length; i++) {
+    for (let j = i + 1; j < palette.length; j++) {
+      const a = palette[i];
+      const b = palette[j];
+      const distance = Math.hypot(...a.lab.map((channel, index) => channel - b.lab[index]));
+      assert.ok(distance >= 40, `${a.name}/${b.name}: CIELAB distance ${distance.toFixed(1)}`);
+    }
+  }
+  assert.match(sidebarCss, /:is\([^}]*\.bookmark-color-green[^}]*\{\s*stroke: var\(--text\);\s*stroke-width: [\d.]+;\s*paint-order: stroke fill;/);
+});
 
 // The tokens only help where they are used: status text, an icon's stroke and a border take
 // them, never a literal red, amber or green, which reads on one background and not another

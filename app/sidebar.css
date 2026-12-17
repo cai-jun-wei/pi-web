@@ -340,22 +340,37 @@ a.session-tree-main {
   transform: translateY(-50%);
 }
 
-/* A bounded bookmark palette, reused by rows, summary icons and portaled menus.
-   Blue/purple keep their identity when a theme changes its accent color. */
+/* Color Hunt Neon selections: distinct vivid hues, independent of status colors.
+   A themed outline keeps bright yellow/cyan legible without dulling the palette. */
+:root {
+  --bookmark-amber: #ffdb00;
+  --bookmark-orange: #ff8f00;
+  --bookmark-red: #f93827;
+  --bookmark-pink: #ff2dd1;
+  --bookmark-purple: #7c00fe;
+  --bookmark-blue: #0065f8;
+  --bookmark-cyan: #00caff;
+  --bookmark-green: #06d001;
+}
+
 .bookmark-color-amber,
-.sidebar-bookmark-filled {
-  color: var(--warning);
+.sidebar-bookmark-filled { color: var(--bookmark-amber); }
+.bookmark-color-orange { color: var(--bookmark-orange); }
+.bookmark-color-red { color: var(--bookmark-red); }
+.bookmark-color-pink { color: var(--bookmark-pink); }
+.bookmark-color-purple { color: var(--bookmark-purple); }
+.bookmark-color-blue { color: var(--bookmark-blue); }
+.bookmark-color-cyan { color: var(--bookmark-cyan); }
+.bookmark-color-green { color: var(--bookmark-green); }
+
+:is(.bookmark-color-amber, .bookmark-color-orange, .bookmark-color-red,
+    .bookmark-color-pink, .bookmark-color-purple, .bookmark-color-blue,
+    .bookmark-color-cyan, .bookmark-color-green, .sidebar-bookmark-filled) {
+  stroke: var(--text);
+  stroke-width: 1.5;
+  paint-order: stroke fill;
 }
-.bookmark-color-red { color: var(--danger); }
-.bookmark-color-green { color: var(--success); }
-.bookmark-color-blue { color: var(--ansi-blue); }
-.bookmark-color-purple { color: var(--ansi-magenta); }
-.bookmark-color-cyan { color: var(--ansi-cyan); }
-.bookmark-color-pink {
-  color: var(--danger);
-  color: color-mix(in srgb, var(--danger), var(--ansi-magenta));
-}
-.bookmark-color-gray { color: var(--text-muted); }
+
 .bookmark-color-mixed { color: var(--text-dim); }
 
 .session-tree-session.is-selected .session-tree-title {

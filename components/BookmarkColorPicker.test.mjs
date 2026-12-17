@@ -16,7 +16,7 @@ const h = React.createElement;
 // the menu's body, which would disable B and its other action shortcuts.
 test("bookmark choices share the row menu with B and expose their selected color", () => {
   for (const sheet of [false, true]) {
-    for (const color of [null, "amber", "red", "pink", "purple", "blue", "cyan", "green", "gray"]) {
+    for (const color of [null, "amber", "orange", "red", "pink", "purple", "blue", "cyan", "green"]) {
       const entries = sessionMenuItems({ context: "group", status: { running: false, awaiting: false, unread: false, selected: false, transient: false, bookmarked: color !== null } }, t, () => {});
       const index = entries.findIndex((item) => item.id === (color ? "unbookmark" : "bookmark"));
       entries.splice(index + 1, 0, { type: "custom", id: "bookmark-colors", content: h(BookmarkColorPicker, { color, t, onSelect: () => {} }) });
@@ -24,7 +24,7 @@ test("bookmark choices share the row menu with B and expose their selected color
       assert.match(html, /role="group" aria-label="Bookmark color"/);
       assert.equal((html.match(/role="menuitemradio"/g) ?? []).length, 8);
       assert.equal((html.match(/aria-checked="true"/g) ?? []).length, color ? 1 : 0);
-      for (const name of ["Amber", "Red", "Pink", "Purple", "Blue", "Cyan", "Green", "Gray"]) assert.ok(html.includes(`aria-label="${name} bookmark"`));
+      for (const name of ["Yellow", "Orange", "Red", "Pink", "Purple", "Blue", "Cyan", "Green"]) assert.ok(html.includes(`aria-label="${name} bookmark"`));
       assert.equal(findSidebarMenuShortcut(entries, "B").id, color ? "unbookmark" : "bookmark");
       assert.match(html, /aria-label="Rename"|class="sidebar-menu-label">Rename/);
     }
