@@ -1798,7 +1798,7 @@ function TextFileViewer({
           return <CodeBlock code={raw.replace(/\n$/, "")} lang={lang} />;
         }
         return (
-          <code className={className} {...props}>
+          <code className="markdown-inline-code" dir="ltr" {...props}>
             {children}
           </code>
         );
@@ -1807,6 +1807,15 @@ function TextFileViewer({
         // Render the code block directly — CodeBlock provides its own wrapping.
         // For non-mermaid blocks, pass through to default pre rendering.
         return <>{children}</>;
+      },
+      table({ children, dir }) {
+        return (
+          <div className="markdown-table-frame" dir={dir}>
+            <div className="markdown-table-wrap">
+              <table>{children}</table>
+            </div>
+          </div>
+        );
       },
       a({ href, children, ...props }) {
         delete props.node;
@@ -2150,7 +2159,7 @@ function TextFileViewer({
         ) : isMarkdown && effectiveDisplayMode === "preview" ? (
           <div
             className="markdown-body markdown-file-preview"
-            style={{ padding: "24px 32px" }}
+            style={{ padding: "12px 16px" }}
           >
             {frontmatter?.data && <FrontmatterCard data={frontmatter.data} />}
             <ReactMarkdown

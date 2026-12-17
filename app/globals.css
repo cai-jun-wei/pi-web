@@ -46,7 +46,8 @@
   --tool-bg: #f9fafb;
   --bg-subtle: rgba(0,0,0,0.03);
   --chat-content-max-width: 820px;
-  --chat-content-font-size: 14px;
+  --chat-content-font-size: 12px;
+  --chat-content-line-height: 1.5;
 }
 
 /* Light only: the user turn is a neutral card, not a blue one. Other themes
@@ -1547,12 +1548,15 @@ pre, code {
   }
 }
 
-/* react-markdown output styles */
-.chat-content {
+/* Shared reading typography for the transcript and Markdown file preview. */
+.chat-content,
+.markdown-file-preview {
   --chat-font-size-offset: calc(var(--chat-content-font-size, 14px) - 14px);
   --chat-block-gap: 4px;
   --chat-paragraph-gap: 2px;
-  --chat-line-height: 1.2;
+  --chat-line-height: var(--chat-content-line-height, 1.5);
+  --chat-code-font-size: var(--chat-content-font-size, 14px);
+  --chat-text-edge-padding: 0.2em;
   --chat-heading-margin: 8px 0 3px;
   --chat-list-margin: 3px 0 5px;
   --chat-list-item-gap: 1px;
@@ -1561,9 +1565,15 @@ pre, code {
 }
 
 .markdown-body {
+  display: flow-root;
   min-width: 0;
   max-width: 100%;
-  overflow-x: hidden;
+  /* `hidden` on one axis makes `visible` on the other compute to `auto`,
+     creating vertical scrollbars when compact text exceeds its line box. */
+  overflow-x: clip;
+  /* Reserve a little space at the text edges for mixed CJK/Latin metrics,
+     keeping short messages inside their height-capped wrapper. */
+  padding-block: var(--chat-text-edge-padding, 0px);
   font-size: calc(14px + var(--chat-font-size-offset, 0px));
   line-height: var(--chat-line-height, 1.7);
   color: var(--text);
@@ -1660,8 +1670,11 @@ pre, code {
   border-radius: 5px;
   padding: 1px 5px;
   color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 0.92em;
+  /* Match the surrounding text's glyph metrics as well as its pixel size. */
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 70%, transparent);
 }
 .markdown-body .contains-task-list {
@@ -1726,6 +1739,10 @@ pre, code {
   border-spacing: 0;
   min-width: 100%;
   font-size: calc(13px + var(--chat-font-size-offset, 0px));
+}
+:is(.chat-content .markdown-body, .markdown-file-preview) table {
+  font-size: inherit;
+  line-height: inherit;
 }
 .markdown-table-wrap > table { width: max-content; }
 .markdown-body th, .markdown-body td {
@@ -2450,7 +2467,7 @@ pre, code {
   font-family: var(--font-mono);
   font-weight: var(--font-mono-weight);
   font-size: var(--chat-content-font-size, 14px);
-  line-height: 1.6;
+  line-height: var(--chat-content-line-height, 1.5);
   tab-size: 4;
   white-space: pre;
   overflow-wrap: normal;
@@ -3044,33 +3061,6 @@ pre, code {
   }
 }
 
-/* File viewer markdown preview — larger headings */
-.markdown-file-preview h1 { font-size: 1.8em; }
-.markdown-file-preview h2 { font-size: 1.4em; }
-.markdown-file-preview h3 { font-size: 1.15em; }
-.markdown-file-preview p { margin: 0 0 12px; }
-.markdown-file-preview pre {
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 12px 16px;
-  overflow-x: auto;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  margin: 12px 0;
-}
-.markdown-file-preview code {
-  font-family: var(--font-mono);
-  font-size: 0.9em;
-  background: var(--bg-panel);
-  padding: 1px 5px;
-  border-radius: 3px;
-}
-.markdown-file-preview pre code {
-  background: none;
-  padding: 0;
-}
-
 /* YAML frontmatter metadata card (file preview) */
 .markdown-frontmatter {
   margin-bottom: 20px;
@@ -3462,7 +3452,8 @@ span.token.table {
   select {
     font-size: 16px !important;
   }
-  .chat-input-textarea {
+  .chat-input-textarea,
+  .file-text-editor {
     font-size: max(16px, var(--chat-content-font-size, 14px)) !important;
   }
 }

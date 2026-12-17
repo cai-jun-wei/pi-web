@@ -13,6 +13,7 @@ import { checkFilePanel, checkLargeHtmlStorage, filePanelFixture, largeStorageFi
 import { cardModuleSource, checkExtensionDialogSizing, checkExtensionDialogs, extensionSource } from "./extension-dialog.mjs";
 import { checkChatAppearance } from "./chat-appearance.mjs";
 import { checkChatBidi } from "./chat-bidi.mjs";
+import { checkChatMarkdownOverflow } from "./chat-markdown-overflow.mjs";
 import { checkComposerFastTyping, checkComposerFocus } from "./composer-focus.mjs";
 import { checkCodeBackground } from "./code-background.mjs";
 import { checkStreamingMetrics } from "./streaming-metrics.mjs";
@@ -675,6 +676,7 @@ try {
     await page.locator(".markdown-code-block pre").waitFor();
     await checkCodeBackground(page);
     await checkChatBidi(page);
+    await checkChatMarkdownOverflow(page);
     await checkStreamingMetrics(page);
     await checkModelSelector(page, { base, project, artifacts });
     assert.deepEqual(errors, [], `Browser errors at width ${viewport.width}`);

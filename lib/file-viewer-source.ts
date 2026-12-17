@@ -14,7 +14,7 @@ export const FILE_CODE_STYLE: CSSProperties = {
   fontFamily: "var(--font-mono)",
   fontWeight: "var(--font-mono-weight)",
   fontSize: "var(--chat-content-font-size, 14px)",
-  lineHeight: 1.6,
+  lineHeight: "var(--chat-content-line-height, 1.5)",
 };
 
 // The gutter uses smaller digits but shares the code's line box at every
@@ -32,7 +32,7 @@ export const FILE_LINE_NUMBER_STYLE: CSSProperties = {
   fontSize: "calc(var(--chat-content-font-size, 14px) - 2px)",
   fontStyle: "normal",
   fontVariantNumeric: "tabular-nums",
-  lineHeight: "calc(var(--chat-content-font-size, 14px) * 1.6)",
+  lineHeight: "calc(var(--chat-content-font-size, 14px) * var(--chat-content-line-height, 1.5))",
   userSelect: "none",
   flexShrink: 0,
   verticalAlign: "top",

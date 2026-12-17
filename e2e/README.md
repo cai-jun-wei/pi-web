@@ -30,6 +30,9 @@ Coverage:
   the chat. A small session checks pagination through the root.
 - Branch context follows the selected leaf and excludes the other branch.
 - Markdown, code blocks, and real tool-call/tool-result blocks render.
+- Compact Markdown stays free of spurious vertical scrollbars across fonts and
+  sizes; short user messages fit their wrappers and long messages still scroll
+  (`chat-markdown-overflow.mjs`, also runnable alone with a browser channel).
 - Chat width and font size persist, existing drafts resize, and short settings
   panels keep every language option reachable on desktop and mobile.
 - Interface/chat and monospace font lists and weights apply live, survive

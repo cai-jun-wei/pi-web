@@ -446,8 +446,8 @@ export const CodeBlock = memo(function CodeBlock({ code, lang, headerAction, isS
           style={{
             margin: 0,
             padding: "var(--chat-code-padding, 11px 13px)",
-            fontSize: "calc(12.5px + var(--chat-font-size-offset, 0px))",
-            lineHeight: 1.62,
+            fontSize: "var(--chat-code-font-size, calc(12.5px + var(--chat-font-size-offset, 0px)))",
+            lineHeight: "var(--chat-line-height, 1.62)",
             whiteSpace: "pre-wrap",
             overflowWrap: "anywhere",
             backgroundColor: "color-mix(in srgb, var(--bg) 92%, var(--bg-panel))",
@@ -465,8 +465,8 @@ export const CodeBlock = memo(function CodeBlock({ code, lang, headerAction, isS
           customStyle={{
             margin: 0,
             padding: "var(--chat-code-padding, 11px 13px)",
-            fontSize: "calc(12.5px + var(--chat-font-size-offset, 0px))",
-            lineHeight: 1.62,
+            fontSize: "var(--chat-code-font-size, calc(12.5px + var(--chat-font-size-offset, 0px)))",
+            lineHeight: "var(--chat-line-height, 1.62)",
             fontWeight: "var(--font-mono-weight)",
             // The light `vs` theme puts its own 1px #ddd border on <pre>; the
             // block's wrapper already draws the frame.

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createJiti } from "jiti";
-import postcss from "postcss";
 import { chromium } from "playwright";
 
 const jiti = createJiti(import.meta.url, { jsx: { runtime: "automatic" }, tsconfigPaths: true });
@@ -10,8 +9,17 @@ const React = await jiti.import("react");
 const { renderToStaticMarkup } = await jiti.import("react-dom/server");
 const { highlightedSourceView, lightweightSourceRows } = await jiti.import("../components/FileViewer.tsx");
 const { FILE_CODE_STYLE, FILE_LINE_NUMBER_STYLE } = await jiti.import("../lib/file-viewer-source.ts");
-const stylesheet = postcss.parse(await readFile(new URL("../app/globals.css", import.meta.url), "utf8"));
-const sourceCss = stylesheet.nodes.filter(node => node.type === "rule" && node.selector.startsWith(".file-source")).join("\n");
+const { I18nProvider } = await jiti.import("@/hooks/useI18n");
+const { MarkdownBody } = await jiti.import("../components/MarkdownBody.tsx");
+const { CodeBlock } = await jiti.import("../components/MermaidBlock.tsx");
+const sourceCss = (await readFile(new URL("../app/globals.css", import.meta.url), "utf8")).replace(/^@import[^;]+;/gm, "");
+const chat = renderToStaticMarkup(React.createElement(I18nProvider, null,
+  React.createElement("div", { className: "chat-content", style: { position: "absolute", visibility: "hidden", width: 300 } },
+    React.createElement(MarkdownBody, null, "字体大小 Typography `inline code`\n\n| Column |\n| --- |\n| 内容 |\n\n```text\nfirst line\nsecond line\n```"),
+    React.createElement(CodeBlock, { code: "first line\nsecond line", lang: "text", isStreaming: true }),
+    React.createElement("textarea", { className: "file-text-editor", defaultValue: "first line\nsecond line" }),
+  ),
+));
 
 // The production source renderer and its actual CSS, without a running agent
 // or dev server. A DOM-only test cannot measure the strip below EOF or sticky
@@ -31,14 +39,14 @@ export async function checkFileSourceLayout(page) {
             }, React.createElement("div", { className: "file-source-lines" }, lightweightSourceRows(lines, { start: 2, end: 2 }, wrapLines)))
             : highlightedSourceView({ content, language: "text", prismReady: false, isDark, wrapLines, targetLines: { start: 2, end: 2 } });
           await page.setContent(`<style>
+            ${sourceCss}
             * { box-sizing: border-box; }
             :root { --font-mono: monospace; --font-mono-weight: 400; --accent: #6699ee;
               --bg: ${isDark ? "#1e1f22" : "#ffffff"}; --bg-panel: ${isDark ? "#27282b" : "#f3f4f5"};
               --border: ${isDark ? "#414348" : "#d0d2d6"}; --text-dim: ${isDark ? "#aaaaaa" : "#555555"}; }
             body { margin: 0; background: var(--bg); }
             .file-viewer-content { height: 500px; overflow: auto; }
-            ${sourceCss}
-          </style><div class="file-viewer-content">${renderToStaticMarkup(source)}</div>`);
+          </style><div class="file-viewer-content">${renderToStaticMarkup(source)}</div>${chat}`);
           const measure = () => page.evaluate(() => {
             const box = document.querySelector(".file-viewer-content");
             const view = box.firstElementChild;
@@ -63,6 +71,10 @@ export async function checkFileSourceLayout(page) {
               codeFontSize: parseFloat(getComputedStyle(text).fontSize),
               numberFontSize: parseFloat(getComputedStyle(number).fontSize),
               numberLineHeight: parseFloat(getComputedStyle(number).lineHeight),
+              chatType: [...document.querySelectorAll(".chat-content :is(.markdown-body, .markdown-inline-code, table, pre), .file-text-editor")].map(element => {
+                const style = getComputedStyle(element);
+                return { editor: element.matches(".file-text-editor"), fontSize: parseFloat(style.fontSize), lineHeight: parseFloat(style.lineHeight) };
+              }),
               nextTop: rows[1].getBoundingClientRect().top - first.getBoundingClientRect().top,
               highlighted: getComputedStyle(rows[1]).backgroundColor !== "rgba(0, 0, 0, 0)",
               overflows: box.scrollWidth > box.clientWidth,
@@ -98,7 +110,14 @@ export async function checkFileSourceLayout(page) {
               const resized = await measure();
               assert.equal(resized.codeFontSize, fontSize, `source follows chat size ${fontSize}: ${label}`);
               assert.equal(resized.numberFontSize, fontSize - 2, `gutter scales with code: ${label}`);
-              assert.ok(Math.abs(resized.numberLineHeight - fontSize * 1.6) < 0.01, `gutter shares the code line box: ${label}`);
+              const sharedLineHeight = resized.chatType[0].lineHeight;
+              for (const type of resized.chatType) {
+                const expectedSize = type.editor && page.viewportSize().width <= 640 ? Math.max(16, fontSize) : fontSize;
+                assert.equal(type.fontSize, expectedSize, `chat and editor follow the reading size: ${label}`);
+                assert.ok(Math.abs(type.lineHeight - sharedLineHeight * expectedSize / fontSize) < 0.01, `chat and editor share the line height: ${label}`);
+              }
+              assert.equal(resized.numberLineHeight, sharedLineHeight, `gutter shares the chat line box: ${label}`);
+              assert.ok(Math.abs(resized.lineHeight - sharedLineHeight) < 0.02, `source shares the chat line box: ${label}`);
               assert.equal(resized.lineHeight, resized.nextTop, `resized rows stay aligned: ${label}`);
             }
           }
