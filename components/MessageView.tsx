@@ -12,7 +12,8 @@ import { copyText } from "@/lib/clipboard";
 import { useI18n } from "@/hooks/useI18n";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { parseCompactionSummary } from "@/lib/compaction-summary";
-import { getAssistantErrorMessage, getThinkingPreview, hasAssistantAnswer, isAssistantAborted, isAssistantTruncated, isEmptyThinkingBlock, splitThinkingPieces } from "@/lib/message-display";
+import { getAssistantErrorMessage, getThinkingPreview, hasAssistantAnswer, isAssistantTextBlock, isAssistantAborted, isAssistantTruncated, isEmptyThinkingBlock, splitThinkingPieces } from "@/lib/message-display";
+import { ProcessDetailsGroup } from "./ProcessDetailsGroup";
 import { imageSrc } from "@/lib/image-content";
 import { stripAnsi } from "@/lib/ansi";
 import { sliceText } from "@/lib/text-cut";
@@ -37,7 +38,6 @@ import type { WebCardTool } from "@/lib/web-card-shell";
 import { toolFieldsOfInput, toolInputPreview, type ToolField } from "@/lib/tool-fields";
 import { parseStreamingJson } from "@earendil-works/pi-ai/utils/json-parse";
 import { mcpToolLabel, prettyMcpResultText } from "@/lib/mcp-tool-display";
-import { streamRateKey, streamRateStart, streamTokensPerSecond, type StreamRateStart } from "@/lib/stream-token-rate";
 import { formatNoticeTokens, getTranscriptNotices } from "@/lib/transcript-notices";
 import { TRANSCRIPT_NOTICE_WARNING_COLOR, transcriptNoticeText } from "@/components/TranscriptNotices";
 import type {
@@ -55,57 +55,6 @@ import type {
 } from "@/lib/types";
 import { isRecord } from "@/lib/is-record";
 import { errorMessage } from "@/lib/errors";
-
-// CJK chars ~1 token each (GLM/DeepSeek/GPT-o200k); other chars ~4 chars/token.
-const CJK_PATTERN = /[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{2fa1f}\uac00-\ud7af]/u;
-function estimateTokens(text: string): number {
-  let cjk = 0;
-  let rest = 0;
-  for (const ch of text) {
-    if (CJK_PATTERN.test(ch)) cjk++;
-    else rest++;
-  }
-  return cjk + rest / 4;
-}
-
-interface TokenEstimateCacheEntry {
-  text: string;
-  tokens: number;
-}
-
-export function getTokenEstimateText(block: AssistantContentBlock): string | null {
-  if (block.type === "text") return block.text;
-  if (block.type === "thinking") return block.thinking;
-  if (block.type === "toolCall") return block.rawInput ?? JSON.stringify(block.input ?? {}) ?? "";
-  return null;
-}
-
-function isHighSurrogate(codeUnit: number): boolean {
-  return codeUnit >= 0xd800 && codeUnit <= 0xdbff;
-}
-
-function isLowSurrogate(codeUnit: number): boolean {
-  return codeUnit >= 0xdc00 && codeUnit <= 0xdfff;
-}
-
-function estimateUpdatedTokens(previous: TokenEstimateCacheEntry | undefined, text: string): number {
-  if (!previous || !text.startsWith(previous.text)) return estimateTokens(text);
-
-  let baseTokens = previous.tokens;
-  let suffixStart = previous.text.length;
-  // A streamed delta can complete a surrogate pair that was counted as two
-  // non-CJK code points in the previous update.
-  if (
-    suffixStart > 0
-    && suffixStart < text.length
-    && isHighSurrogate(previous.text.charCodeAt(suffixStart - 1))
-    && isLowSurrogate(text.charCodeAt(suffixStart))
-  ) {
-    baseTokens -= 1 / 4;
-    suffixStart--;
-  }
-  return baseTokens + estimateTokens(text.slice(suffixStart));
-}
 
 const MAX_THINKING_CACHE_ENTRIES = 100;
 const thinkingContentCache = new Map<string, Promise<string>>();
@@ -213,6 +162,8 @@ function loadThinkingContent(sessionId: string, entryId: string, blockIndex: num
 
 interface Props {
   message: AgentMessage;
+  /** Text and process views retain the stored content indices for deferred thinking. */
+  assistantView?: "text" | "process" | "compact";
   isStreaming?: boolean;
   toolResults?: Map<string, ToolResultMessage>;
   modelNames?: Record<string, string>;
@@ -366,12 +317,12 @@ function haveSameRelevantToolEntries<T>(
   return true;
 }
 
-export const MessageView = memo(function MessageView({ message, isStreaming, toolResults, toolClocks, modelNames, cwd, onOpenFile, onOpenSubagent, entryId, searchBlock, onFork, forkEntryId, forking, onEditContent, onCancelEdit, isEditing, showTimestamp, prevTimestamp, sessionId, writtenFiles, turnDurationMs, onCompact, isCompacting, compactError }: Props) {
+export const MessageView = memo(function MessageView({ message, assistantView, isStreaming, toolResults, toolClocks, modelNames, cwd, onOpenFile, onOpenSubagent, entryId, searchBlock, onFork, forkEntryId, forking, onEditContent, onCancelEdit, isEditing, showTimestamp, prevTimestamp, sessionId, writtenFiles, turnDurationMs, onCompact, isCompacting, compactError }: Props) {
   if (message.role === "user") {
     return <UserMessageView message={message as UserMessage} cwd={cwd} onOpenFile={onOpenFile} entryId={entryId} onFork={onFork} forkEntryId={entryId ?? forkEntryId} forking={forking} onEditContent={onEditContent} onCancelEdit={onCancelEdit} isEditing={isEditing} />;
   }
   if (message.role === "assistant") {
-    return <AssistantMessageView message={message as AssistantMessage} isStreaming={isStreaming} toolResults={toolResults} toolClocks={toolClocks} modelNames={modelNames} cwd={cwd} onOpenFile={onOpenFile} onOpenSubagent={onOpenSubagent} showTimestamp={showTimestamp} prevTimestamp={prevTimestamp} sessionId={sessionId} entryId={entryId} searchBlock={searchBlock} writtenFiles={writtenFiles} turnDurationMs={turnDurationMs} onCompact={onCompact} isCompacting={isCompacting} compactError={compactError} />;
+    return <AssistantMessageView message={message as AssistantMessage} assistantView={assistantView} isStreaming={isStreaming} toolResults={toolResults} toolClocks={toolClocks} modelNames={modelNames} cwd={cwd} onOpenFile={onOpenFile} onOpenSubagent={onOpenSubagent} showTimestamp={showTimestamp} prevTimestamp={prevTimestamp} sessionId={sessionId} entryId={entryId} searchBlock={searchBlock} writtenFiles={writtenFiles} turnDurationMs={turnDurationMs} onCompact={onCompact} isCompacting={isCompacting} compactError={compactError} />;
   }
   if (message.role === "toolResult") {
     // Rendered inline under its toolCall — skip standalone rendering if paired
@@ -389,6 +340,7 @@ export const MessageView = memo(function MessageView({ message, isStreaming, too
   return null;
 }, (prev, next) => {
   return prev.message === next.message
+    && prev.assistantView === next.assistantView
     && prev.isStreaming === next.isStreaming
     && haveSameRelevantToolEntries(prev.message, prev.toolResults, next.toolResults)
     && haveSameRelevantToolEntries(prev.message, prev.toolClocks, next.toolClocks)
@@ -621,42 +573,12 @@ function UserMessageView({ message, cwd, onOpenFile, entryId, onFork, forkEntryI
   );
 }
 
-export function AssistantMessageHeader({ modelName, estimatedTokens = 0, tps = null }: {
-  modelName?: string;
-  estimatedTokens?: number;
-  tps?: number | null;
-}) {
-  const { t } = useI18n();
-  const bg = tps !== null ? (tps >= 50 ? "#53b3cb" : tps >= 30 ? "#9bc53d" : tps >= 15 ? "#f9c22e" : "#e01a4f") : undefined;
-  return (
-    <div style={{ fontSize: 11, lineHeight: 1.5, minHeight: "calc(1.5em + 2px)", color: "var(--text-dim)", marginBottom: 4, display: "flex", alignItems: "center", gap: 6, fontVariantNumeric: "tabular-nums" }}>
-      {modelName && <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{modelName}</span>}
-      {estimatedTokens > 0 && (
-        <span style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0, whiteSpace: "nowrap", color: "var(--text)" }} title={t("i18n.estimatedTokens")}>
-          <span style={{ display: "flex", alignItems: "center", gap: 2, fontSize: 11, fontWeight: 400 }}>
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="5" y1="1.5" x2="5" y2="8.5" /><polyline points="2 6 5 8.5 8 6" />
-            </svg>
-            <span>{estimatedTokens}</span>
-          </span>
-          {tps !== null && (
-            // Room for `99.9 t/s` plus a pixel of glyph rounding; a faster rate widens it.
-            <span style={{ marginLeft: 6, padding: "1px 6px", minWidth: "calc(8ch + 1px)", boxSizing: "content-box", textAlign: "center", borderRadius: 4, background: bg, color: "#fff", fontSize: 11, fontWeight: 400 }}>
-              {tps.toFixed(1)} t/s
-            </span>
-          )}
-        </span>
-      )}
-    </div>
-  );
-}
-
 function AssistantMessageView({
   message,
+  assistantView,
   isStreaming,
   toolResults,
   toolClocks,
-  modelNames,
   cwd,
   onOpenFile,
   onOpenSubagent,
@@ -672,6 +594,7 @@ function AssistantMessageView({
   compactError,
 }: {
   message: AssistantMessage;
+  assistantView?: Props["assistantView"];
   isStreaming?: boolean;
   toolResults?: Map<string, ToolResultMessage>;
   toolClocks?: ToolClocks;
@@ -694,40 +617,17 @@ function AssistantMessageView({
   const time = showTimestamp ? formatTime(message.timestamp) : null;
   const blockItems = useMemo(() => (message.content ?? [])
     .map((block, originalIndex) => ({ block, originalIndex }))
-    .filter(({ block }) => !isEmptyThinkingBlock(block, { isStreaming })), [message.content, isStreaming]);
+    .filter(({ block }) => !isEmptyThinkingBlock(block, { isStreaming })
+      && (assistantView !== "text" || isAssistantTextBlock(block))
+      && (assistantView !== "process" || !isAssistantTextBlock(block))), [message.content, isStreaming, assistantView]);
   const blocks = useMemo(() => blockItems.map(({ block }) => block), [blockItems]);
   const providerError = getAssistantErrorMessage(message, { isStreaming });
   const aborted = isAssistantAborted(message, { isStreaming });
-  const truncated = isAssistantTruncated(message, { isStreaming });
+  const showNotices = assistantView !== "process";
+  const truncated = showNotices && isAssistantTruncated(message, { isStreaming });
   const unansweredTruncation = truncated && !hasAssistantAnswer(message);
-  const [hovered, setHovered] = useState(false);
-  const streamStartRef = useRef<StreamRateStart | null>(null);
-  const rateKey = streamRateKey(message);
-  const streamRateKeyRef = useRef(rateKey);
-  streamRateKeyRef.current = rateKey;
-  const [tps, setTps] = useState<number | null>(null);
   const blockItemsRef = useRef(blockItems);
   blockItemsRef.current = blockItems;
-  const tokenEstimateCacheRef = useRef<Map<number, TokenEstimateCacheEntry>>(new Map());
-  const estimatedTokens = useMemo(() => {
-    if (!isStreaming) {
-      tokenEstimateCacheRef.current = new Map();
-      return 0;
-    }
-    const nextCache = new Map<number, TokenEstimateCacheEntry>();
-    let total = 0;
-    for (const { block, originalIndex } of blockItems) {
-      const text = getTokenEstimateText(block);
-      if (text === null) continue;
-      const tokens = estimateUpdatedTokens(tokenEstimateCacheRef.current.get(originalIndex), text);
-      nextCache.set(originalIndex, { text, tokens });
-      total += tokens;
-    }
-    tokenEstimateCacheRef.current = nextCache;
-    return total;
-  }, [blockItems, isStreaming]);
-  const estimatedTokensRef = useRef(estimatedTokens);
-  estimatedTokensRef.current = estimatedTokens;
 
   // Streaming-based timing for thinking blocks
   const blockStartTimesRef = useRef<Map<number, number>>(new Map());
@@ -758,14 +658,10 @@ function AssistantMessageView({
     return map;
   }, [toolResults, message.timestamp]);
 
-  const textContent = blocks
-    .filter((b): b is TextContent => b.type === "text")
-    .map((b) => b.text)
-    .join("\n");
-
-  const stats = message.usage ? formatUsage(message.usage) : [];
+  const usageInProcess = assistantView === "text" && (message.content ?? []).some((block) => !isAssistantTextBlock(block) && !isEmptyThinkingBlock(block));
+  const stats = message.usage && !usageInProcess ? formatUsage(message.usage) : [];
   // A stop leads the line it ended on: "Stopped · ↑1.2k ↓567 · 12s".
-  if (aborted) stats.unshift({ text: t("chat.operationAborted") }, ...(stats.length > 0 ? [{ text: "·" }] : []));
+  if (aborted && showNotices) stats.unshift({ text: t("chat.operationAborted") }, ...(stats.length > 0 ? [{ text: "·" }] : []));
   if (turnDurationMs !== undefined) {
     if (stats.length > 0) stats.push({ text: "·" });
     const time = formatTurnDuration(turnDurationMs);
@@ -783,8 +679,6 @@ function AssistantMessageView({
         }
         return next;
       });
-      streamStartRef.current = null;
-      setTps(null);
       return;
     }
     const tick = () => {
@@ -813,41 +707,54 @@ function AssistantMessageView({
         return changed ? next : prev;
       });
 
-      const tokens = estimatedTokensRef.current;
-      if (tokens === 0) return;
-      streamStartRef.current ??= streamRateStart(streamRateKeyRef.current, tokens, now);
-      const rate = streamTokensPerSecond(streamStartRef.current, tokens, now);
-      if (rate !== null) setTps(rate);
     };
     const id = setInterval(tick, 300);
     return () => clearInterval(id);
   }, [isStreaming]);
 
-  if (blocks.length === 0 && !isStreaming && !providerError && !truncated && !aborted) return null;
+  if (blocks.length === 0 && !isStreaming && !(showNotices && (providerError || truncated || aborted))) return null;
 
   return (
     <div
       data-message-role="assistant"
       data-entry-id={entryId}
-      style={{ marginBottom: 10 }}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      style={{ marginBottom: 4 }}
     >
-      <AssistantMessageHeader
-        modelName={message.provider ? getModelDisplayName(message.provider, message.model, modelNames) : undefined}
-        estimatedTokens={isStreaming ? Math.round(estimatedTokens) : 0}
-        tps={isStreaming ? tps : null}
-      />
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
         {/* Not keyed by the entry id: a message of this run gets one when the file is
             read again, and its blocks keep their state across that read (#1184). */}
-        {blockItems.map(({ block, originalIndex }) => (
-          <BlockView key={originalIndex} block={block} searchTarget={block === searchBlock} toolResults={toolResults} toolsNotRun={aborted || providerError !== null} isStreaming={isStreaming} streamingDuration={streamingDurations.get(originalIndex) ?? (block.type === "thinking" ? thinkingDurationFromFile : undefined)} toolCallDurations={toolCallDurations} toolClocks={toolClocks} cwd={cwd} onOpenFile={onOpenFile} onOpenSubagent={onOpenSubagent} sessionId={sessionId} entryId={entryId} blockIndex={originalIndex} />
-        ))}
+        {(() => {
+          const views: ReactNode[] = [];
+          let activity: ReactNode[] = [];
+          let activityKey = 0;
+          let toolCallCount = 0;
+          const flushActivity = () => {
+            if (activity.length === 0) return;
+            views.push(
+              <ProcessDetailsGroup key={`activity-${activityKey}`} messageCount={1} toolCallCount={toolCallCount} t={t}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>{activity}</div>
+              </ProcessDetailsGroup>,
+            );
+            activity = [];
+            toolCallCount = 0;
+          };
+          for (const { block, originalIndex } of blockItems) {
+            const view = <BlockView key={originalIndex} block={block} searchTarget={block === searchBlock} toolResults={toolResults} toolsNotRun={aborted || providerError !== null} isStreaming={isStreaming} streamingDuration={streamingDurations.get(originalIndex) ?? (block.type === "thinking" ? thinkingDurationFromFile : undefined)} toolCallDurations={toolCallDurations} toolClocks={toolClocks} cwd={cwd} onOpenFile={onOpenFile} onOpenSubagent={onOpenSubagent} sessionId={sessionId} entryId={entryId} blockIndex={originalIndex} />;
+            if (assistantView === "compact" && !isAssistantTextBlock(block)) {
+              if (activity.length === 0) activityKey = originalIndex;
+              activity.push(view);
+              if (block.type === "toolCall") toolCallCount += 1;
+            } else {
+              flushActivity();
+              views.push(view);
+            }
+          }
+          flushActivity();
+          return views;
+        })()}
       </div>
 
-      {providerError && (
+      {showNotices && providerError && (
         <div
           role="alert"
           style={{
@@ -916,25 +823,22 @@ function AssistantMessageView({
         <TurnWrittenFiles files={writtenFiles} onOpenFile={onOpenFile} />
       )}
 
-      <div style={{
-        display: "flex", alignItems: "center", gap: 8, marginTop: 4,
-      }}>
-        {stats.length > 0 && !isStreaming && (
-          // One item per count: a single space at 11px ran them together. The
-          // spaces stay in the text for copying; the flex gap draws the room.
-          <div style={{ display: "flex", flexWrap: "wrap", columnGap: 7, fontSize: 11, color: "var(--text-dim)", fontVariantNumeric: "tabular-nums" }}>
-            {stats.map((part, index) => (
-              <Fragment key={index}>{index > 0 && " "}<UsagePart part={part} /></Fragment>
-            ))}
-          </div>
-        )}
-        {textContent && !isStreaming && (
-          <MessageCopyButton text={stripAnsi(textContent)} visible={hovered} />
-        )}
-        {time && !isStreaming && (
-          <span style={{ fontSize: 10, color: "var(--text-dim)", marginLeft: "auto", whiteSpace: "nowrap" }}>{time}</span>
-        )}
-      </div>
+      {!isStreaming && (stats.length > 0 || time) && (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 2 }}>
+          {stats.length > 0 && (
+            // One item per count: a single space at 11px ran them together. The
+            // spaces stay in the text for copying; the flex gap draws the room.
+            <div style={{ display: "flex", flexWrap: "wrap", columnGap: 7, fontSize: 11, color: "var(--text-dim)", fontVariantNumeric: "tabular-nums" }}>
+              {stats.map((part, index) => (
+                <Fragment key={index}>{index > 0 && " "}<UsagePart part={part} /></Fragment>
+              ))}
+            </div>
+          )}
+          {time && (
+            <span style={{ fontSize: 10, color: "var(--text-dim)", marginLeft: "auto", whiteSpace: "nowrap" }}>{time}</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

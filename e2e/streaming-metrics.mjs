@@ -6,8 +6,8 @@ import { chromium } from "playwright";
 const jiti = createJiti(import.meta.url, { jsx: { runtime: "automatic" }, tsconfigPaths: true });
 const React = await jiti.import("react");
 const { renderToStaticMarkup } = await jiti.import("react-dom/server");
-const { AssistantMessageHeader } = await jiti.import("../components/MessageView.tsx");
-const { I18nProvider } = await jiti.import("../hooks/useI18n.tsx");
+const { StreamingMetrics } = await jiti.import("../components/StreamingStatus.tsx");
+const { I18nProvider } = await jiti.import("@/hooks/useI18n");
 
 export async function checkStreamingMetrics(page) {
   const states = [
@@ -22,9 +22,9 @@ export async function checkStreamingMetrics(page) {
   ];
   const markup = states.map(props => renderToStaticMarkup(React.createElement(
     I18nProvider, null,
-    React.createElement(AssistantMessageHeader, { modelName: "Test Model", ...props }),
+    React.createElement(StreamingMetrics, props),
   )));
-  // Render the production header in the loaded page's CSS, without a live model
+  // Render the production status row in the loaded page's CSS, without a live model
   // or timing-dependent stream. Each replacement represents one stream update.
   const measurements = await page.evaluate((markup) => {
     const fixture = document.createElement("div");
@@ -36,8 +36,8 @@ export async function checkStreamingMetrics(page) {
         const samples = markup.map(html => {
           fixture.innerHTML = html + "<div>Output pane</div>";
           const header = fixture.firstElementChild;
-          const tokens = header.children[1]?.firstElementChild;
-          const rate = header.children[1]?.children[1];
+          const tokens = header.querySelector("[data-stream-token-count]");
+          const rate = header.querySelector("[data-stream-token-rate]");
           return {
             height: header.getBoundingClientRect().height,
             contentTop: header.nextElementSibling.getBoundingClientRect().top,
@@ -62,13 +62,13 @@ export async function checkStreamingMetrics(page) {
       rateWidths: [...new Set(samples.filter((_, i) => states[i].tps < 100).map(s => s.rateWidth))].length,
       overflows: samples.some(s => s.overflows),
     }, { heights: 1, contentTops: 1, tokenTops: 1, rateWidths: 1, overflows: false },
-    `${font}: streaming header moves: ${JSON.stringify(samples)}`);
+    `${font}: streaming status moves: ${JSON.stringify(samples)}`);
   }
   console.log("PASS: streaming metrics keep their height and numeric columns across updates");
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || "msedge" });
   try {
     for (const width of [1280, 390, 320]) {
       const page = await browser.newPage({ viewport: { width, height: 800 } });

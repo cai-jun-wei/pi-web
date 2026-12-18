@@ -529,9 +529,10 @@ try {
     await page.getByText("E2E final answer", { exact: true }).waitFor();
     const processDetails = page.getByRole("button", { name: /^Process details/ });
     const thinking = page.getByRole("button", { name: /^Thinking/ });
-    assert.equal(await processDetails.count(), 1);
+    assert.equal(await processDetails.count(), 2);
     assert.equal(await thinking.count(), 0, "All thinking stays inside process details");
-    const finalMessage = page.locator("[data-entry-id='answer']");
+    assert.equal(await page.getByText("E2E process note", { exact: true }).isVisible(), true, "Progress text stays visible outside process details");
+    const finalMessage = page.locator("[data-message-role='assistant'][data-entry-id='answer']").filter({ has: page.locator("[data-message-text]") });
     const tables = finalMessage.last().locator(".markdown-table-wrap");
     assert.equal(await tables.count(), 2);
     await tables.first().scrollIntoViewIfNeeded();
@@ -556,9 +557,9 @@ try {
     await page.screenshot({ path: join(artifacts, `markdown-tables-${viewport.width}.png`) });
     console.log(`PASS: ${viewport.width}px wrapping long table cells and scrolling wide tables`);
     assert.equal(await finalMessage.getByRole("button", { name: /^Thinking/ }).count(), 0);
-    assert.equal(await finalMessage.getByText("test/E2E Model", { exact: true }).count(), 1);
+    assert.equal(await finalMessage.getByText("test/E2E Model", { exact: true }).count(), 0);
     assert.equal(thinkingRequests.length, 0);
-    await processDetails.click();
+    for (const disclosure of await processDetails.all()) await disclosure.click();
     assert.equal(await thinking.count(), 3);
     assert.equal(await thinking.last().innerText(), "E2E final reasoning");
     assert.equal(thinkingRequests.length, 0);
@@ -567,11 +568,11 @@ try {
       await page.getByText(text, { exact: false }).waitFor();
     }
     assert.equal(thinkingRequests.length, 3);
-    const processText = await page.locator("[data-process-details]").filter({ has: processDetails }).innerText();
+    const processText = (await page.locator("[data-process-details]").allInnerTexts()).join("\n");
     assert.ok(processText.indexOf("E2E intermediate reasoning") < processText.indexOf("echo E2E tool output"));
     assert.ok(processText.indexOf("echo E2E tool output") < processText.indexOf("E2E follow-up reasoning"));
-    assert.ok(processText.indexOf("E2E follow-up reasoning") < processText.indexOf("E2E process note"));
-    assert.ok(processText.indexOf("E2E process note") < processText.indexOf("E2E final reasoning"));
+    assert.ok(processText.indexOf("E2E follow-up reasoning") < processText.indexOf("E2E final reasoning"));
+    assert.ok(!processText.includes("E2E process note"));
     assert.equal(processText.split("E2E final reasoning").length - 1, 1);
     assert.ok(!(await finalMessage.last().innerText()).includes("E2E final reasoning"));
     await page.getByText("echo E2E tool output", { exact: true }).waitFor();

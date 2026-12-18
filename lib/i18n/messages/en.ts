@@ -798,6 +798,8 @@ export const enMessages = {
   "chat.waitingModel": "Waiting for model...",
   "chat.runningCommand": "Running command...",
   "chat.bashAlreadyRunning": "A bash command is already running. Press Esc to cancel it first.",
+  "chat.generating": "Generating…",
+  "chat.modelChanged": "Switched to {model}",
   "chat.thinking": "Thinking...",
   "chat.processDetails": "Process details",
   "chat.message": "message",

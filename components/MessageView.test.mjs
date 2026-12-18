@@ -11,7 +11,6 @@ const jiti = createJiti(import.meta.url, {
 const React = await jiti.import("react");
 const { renderToStaticMarkup } = await jiti.import("react-dom/server");
 const {
-  AssistantMessageHeader,
   CompactionSummaryDetails,
   MessageView,
   PatchDiffFiles,
@@ -19,11 +18,12 @@ const {
   customMessagePreview,
   formatToolDuration,
   getModelDisplayName,
-  getTokenEstimateText,
   getToolCallInputText,
   readImageUnsupportedModel,
   replaceUserMessageText,
 } = await jiti.import("./MessageView.tsx");
+const { StreamingMetrics } = await jiti.import("./StreamingStatus.tsx");
+const { getTokenEstimateText } = await jiti.import("@/lib/stream-token-estimate");
 const { I18nProvider } = await jiti.import("@/hooks/useI18n");
 const { splitFinalAssistantBlocks } = await jiti.import("@/lib/message-display");
 const { clearExpandedToolCalls, setToolCallExpanded } = await jiti.import("@/lib/tool-call-expansion");
@@ -38,6 +38,60 @@ function renderMessage(message, props = {}) {
     ),
   );
 }
+
+test("compact replies show progress text while grouping thinking and tool calls", () => {
+  const message = {
+    role: "assistant",
+    content: [
+      { type: "text", text: "First progress update" },
+      { type: "thinking", thinking: "Private process preview" },
+      { type: "toolCall", toolCallId: "compact-read", toolName: "read", input: { path: "internal.txt" } },
+      { type: "toolCall", toolCallId: "compact-bash", toolName: "bash", input: { command: "echo internal" } },
+      { type: "text", text: "Second progress update" },
+    ],
+  };
+  for (const isStreaming of [false, true]) {
+    const html = renderMessage(message, { assistantView: "compact", isStreaming });
+    assert.match(html, /First progress update/);
+    assert.match(html, /Second progress update/);
+    assert.equal((html.match(/data-process-details/g) ?? []).length, 1);
+    assert.match(html, /2 tool calls/);
+    assert.match(html, /aria-expanded="false"/);
+    assert.doesNotMatch(html, /Private process preview|internal\.txt|echo internal/);
+  }
+});
+
+test("text and process views keep text, errors, and usage in exactly one place", () => {
+  const message = {
+    role: "assistant",
+    stopReason: "error",
+    errorMessage: "Connection interrupted",
+    usage: { input: 42, output: 7, cacheRead: 0, cacheWrite: 0, cost: { total: 0.01 } },
+    content: [
+      { type: "thinking", thinking: "Check the file" },
+      { type: "text", text: "Progress before the call" },
+      { type: "toolCall", toolCallId: "split-read", toolName: "read", input: { path: "internal.txt" } },
+    ],
+  };
+  const text = renderMessage(message, { assistantView: "text" });
+  const process = renderMessage(message, { assistantView: "process" });
+  assert.match(text, /Progress before the call/);
+  assert.match(text, /Connection interrupted/);
+  assert.doesNotMatch(text.replace(/<[^>]*>/g, ""), /Check the file|internal\.txt|↑42/);
+  assert.match(process, /Check the file/);
+  assert.match(process, /internal\.txt/);
+  assert.match(process.replace(/<[^>]*>/g, ""), /↑42/);
+  assert.doesNotMatch(process, /Progress before the call|Connection interrupted/);
+  assert.equal(MessageView.compare({ message, assistantView: "text" }, { message, assistantView: "process" }), false);
+});
+
+test("process views keep stopped and truncated notices outside the fold", () => {
+  for (const [stopReason, notice] of [["aborted", /Stopped/], ["length", /output limit/]]) {
+    const message = { role: "assistant", stopReason, content: [{ type: "thinking", thinking: "Still working" }] };
+    assert.match(renderMessage(message, { assistantView: "text" }), notice);
+    assert.doesNotMatch(renderMessage(message, { assistantView: "process" }), notice);
+  }
+});
 
 test("a collapsed grep card shows what was searched for", () => {
   const html = renderMessage({ role: "assistant", content: [{ type: "toolCall", toolCallId: "grep-preview", toolName: "grep", input: { path: "src", pattern: "TODO" } }] });
@@ -72,26 +126,27 @@ test("a prompt sent during the run offers New session from the entry the wrapper
   assert.equal(MessageView.compare({ message, onFork: props.onFork }, { message, ...props, onEditContent: undefined }), false);
 });
 
-test("streaming headers preserve counts and speed without showing empty metrics", () => {
-  const renderHeader = (props) => renderToStaticMarkup(React.createElement(
-    I18nProvider, null, React.createElement(AssistantMessageHeader, { modelName: "Test Model", ...props }),
+test("streaming metrics live outside the reply and omit empty counts", () => {
+  const renderMetrics = (props) => renderToStaticMarkup(React.createElement(
+    I18nProvider, null, React.createElement(StreamingMetrics, props),
   ));
   for (const props of [{}, { estimatedTokens: 0, tps: 20 }]) {
-    const html = renderHeader(props);
-    assert.match(html, />Test Model<\/span>/);
+    const html = renderMetrics(props);
+    assert.match(html, /Generating/);
     assert.doesNotMatch(html, /t\/s|Estimated token count while streaming/);
   }
-  const tokensOnly = renderHeader({ estimatedTokens: 100 });
+  const tokensOnly = renderMetrics({ estimatedTokens: 100 });
   assert.match(tokensOnly, />100<\/span>/);
   assert.doesNotMatch(tokensOnly, /t\/s/);
-  const streaming = renderHeader({ estimatedTokens: 1234567, tps: 12345.6 });
+  const streaming = renderMetrics({ estimatedTokens: 1234567, tps: 12345.6 });
   assert.match(streaming, />1234567<\/span>/);
   assert.match(streaming, /12345\.6 t\/s/);
 
   const message = { role: "assistant", provider: "test", model: "model", content: [{ type: "text", text: "Response" }] };
-  const complete = renderMessage(message);
-  assert.doesNotMatch(complete, /Estimated token count while streaming/);
-  assert.match(renderMessage(message, { isStreaming: true }), /Estimated token count while streaming/);
+  for (const isStreaming of [false, true]) {
+    const html = renderMessage(message, { isStreaming });
+    assert.doesNotMatch(html, /test\/model|Estimated token count while streaming|data-streaming-metrics/);
+  }
 });
 
 test("matches response model aliases and otherwise includes the provider", () => {

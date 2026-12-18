@@ -798,6 +798,8 @@ export const koLocale: LocalePlugin = {
     "chat.waitingModel": "모델 응답 대기 중...",
     "chat.runningCommand": "명령 실행 중...",
     "chat.bashAlreadyRunning": "이미 실행 중인 Bash 명령이 있습니다. 먼저 Esc를 눌러 취소하세요.",
+    "chat.generating": "생성 중…",
+    "chat.modelChanged": "{model}(으)로 전환됨",
     "chat.thinking": "생각 중...",
     "chat.processDetails": "작업 과정",
     "chat.message": "메시지",

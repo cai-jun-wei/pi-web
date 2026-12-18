@@ -5,6 +5,26 @@ interface DisplayOptions {
   isStreaming?: boolean;
 }
 
+/** Compare persisted model identities, without inferring the first reply's model. */
+export function assistantModelChanged(
+  previous: Pick<AssistantMessage, "provider" | "model"> | undefined,
+  current: Pick<AssistantMessage, "provider" | "model">,
+): boolean {
+  return Boolean(previous?.provider && previous.model && current.provider && current.model
+    && (previous.provider !== current.provider || previous.model !== current.model));
+}
+
+export function getAssistantModelChanges(messages: readonly AgentMessage[]): ReadonlySet<number> {
+  const changes = new Set<number>();
+  let previous: AssistantMessage | undefined;
+  messages.forEach((message, index) => {
+    if (message.role !== "assistant" || !message.provider || !message.model) return;
+    if (assistantModelChanged(previous, message)) changes.add(index);
+    previous = message;
+  });
+  return changes;
+}
+
 const THINKING_PREVIEW_SOURCE_CHARS = 4_000;
 
 /** The thinking's first line, without the terminal escapes a model may write (#1753). */
@@ -221,7 +241,7 @@ export function hasAssistantAnswer(message: AssistantMessage): boolean {
   });
 }
 
-function isFinalAnswerBlock(block: AssistantContentBlock): boolean {
+export function isAssistantTextBlock(block: AssistantContentBlock): boolean {
   return block.type === "text" || block.type === "image";
 }
 
@@ -230,7 +250,7 @@ export function splitFinalAssistantBlocks(
   options: DisplayOptions = {},
 ): { answerBlocks: AssistantContentBlock[]; processBlocks: AssistantContentBlock[] } {
   const blocks = getDisplayableAssistantBlocks(message, options);
-  const lastProcessIndex = blocks.findLastIndex((block) => !isFinalAnswerBlock(block));
+  const lastProcessIndex = blocks.findLastIndex((block) => !isAssistantTextBlock(block));
   if (lastProcessIndex === -1) {
     return { answerBlocks: blocks, processBlocks: [] };
   }

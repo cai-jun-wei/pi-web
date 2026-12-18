@@ -798,6 +798,8 @@ export const zhCNLocale: LocalePlugin = {
     "chat.waitingModel": "正在等待模型...",
     "chat.runningCommand": "正在运行命令...",
     "chat.bashAlreadyRunning": "已有一个 bash 命令在运行。请先按 Esc 取消它。",
+    "chat.generating": "正在生成…",
+    "chat.modelChanged": "已切换至 {model}",
     "chat.thinking": "正在思考...",
     "chat.processDetails": "处理详情",
     "chat.message": "条消息",
