@@ -1,10 +1,12 @@
 "use client";
 
-import { type CSSProperties, type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/hooks/useI18n";
 import { readJsonOrThrow } from "@/lib/fetch-json";
 import { errorMessage } from "@/lib/errors";
+import { useDebouncedQuery } from "@/hooks/useDebouncedQuery";
+import { completedDirectoryPath, splitDirectoryCompletion } from "@/lib/directory-completion";
 
 interface DirectoryEntry {
   name: string;
@@ -128,6 +130,23 @@ export function DirectoryPicker({ onCancel, onSelect, initialPath, busy = false,
   const [directoryName, setDirectoryName] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [completionInput, setCompletionInput] = useState<string | null>(null);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+  const suggestionListId = useId();
+  const suggestionListRef = useRef<HTMLDivElement>(null);
+  const completion = completionInput === pathInput && !busy && !loading && !createOpen
+    ? splitDirectoryCompletion(pathInput)
+    : null;
+  // Only the parent folder is fetched, so typing more of its final segment
+  // filters locally. This request never changes the browsed folder or its error.
+  const { data: completionData, loading: completing } = useDebouncedQuery<BrowseResponse>(
+    completion ? `/api/cwd/browse?path=${encodeURIComponent(completion.directory)}` : null,
+  );
+  const suggestions = completionData?.directories?.filter((entry) =>
+    entry.name.toLocaleLowerCase().startsWith(completion?.namePrefix.toLocaleLowerCase() ?? ""),
+  )?.slice(0, 50) ?? [];
+  const suggestionsOpen = completion !== null && (completing || suggestions.length > 0);
+  const selectedSuggestion = suggestionsOpen ? suggestions[activeSuggestion] : undefined;
   const backdropPressRef = useRef(false);
   const createBackdropPressRef = useRef(false);
   const pathInputRef = useRef<HTMLInputElement>(null);
@@ -145,6 +164,8 @@ export function DirectoryPicker({ onCancel, onSelect, initialPath, busy = false,
   const navigateTo = useCallback(async (directory?: string): Promise<string | null> => {
     const browse = ++browseRef.current;
     const edit = editRef.current;
+    setCompletionInput(null);
+    setActiveSuggestion(-1);
     setLoading(true);
     setLoadError(null);
     try {
@@ -181,6 +202,22 @@ export function DirectoryPicker({ onCancel, onSelect, initialPath, busy = false,
   useEffect(() => {
     if (loadError || error) pathInputRef.current?.focus();
   }, [loadError, error]);
+
+  useEffect(() => {
+    if (selectedSuggestion) {
+      suggestionListRef.current?.children[activeSuggestion]?.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeSuggestion, selectedSuggestion]);
+
+  const completeDirectory = (entry: DirectoryEntry) => {
+    const value = completedDirectoryPath(entry.path);
+    editRef.current += 1;
+    setPathInput(value);
+    setCompletionInput(value);
+    setActiveSuggestion(-1);
+    setLoadError(null);
+    pathInputRef.current?.focus();
+  };
 
   const handlePathSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -287,23 +324,96 @@ export function DirectoryPicker({ onCancel, onSelect, initialPath, busy = false,
           <label htmlFor="directory-path" style={{ position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clip: "rect(0, 0, 0, 0)", whiteSpace: "nowrap", border: 0 }}>
             {t("directoryPicker.directoryPath")}
           </label>
-          <input
-            ref={pathInputRef}
-            className="directory-picker-path"
-            id="directory-path"
-            type="text"
-            value={pathInput}
-            placeholder={t("directoryPicker.pathPlaceholder")}
-            autoFocus
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => {
-              editRef.current += 1;
-              setPathInput(event.target.value);
-              setLoadError(null);
+          <div
+            style={{ position: "relative", minWidth: 0, flex: 1 }}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) {
+                setCompletionInput(null);
+                setActiveSuggestion(-1);
+              }
             }}
-            style={{ ...textInputStyle, minWidth: 0, flex: 1 }}
-          />
+          >
+            <input
+              ref={pathInputRef}
+              className="directory-picker-path"
+              id="directory-path"
+              type="text"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={suggestionsOpen}
+              aria-controls={suggestionsOpen ? suggestionListId : undefined}
+              aria-activedescendant={selectedSuggestion ? `${suggestionListId}-${activeSuggestion}` : undefined}
+              value={pathInput}
+              placeholder={t("directoryPicker.pathPlaceholder")}
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => {
+                editRef.current += 1;
+                setPathInput(event.target.value);
+                setCompletionInput(event.target.value);
+                setActiveSuggestion(-1);
+                setLoadError(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                if (event.key === "Escape" && suggestionsOpen) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setCompletionInput(null);
+                  setActiveSuggestion(-1);
+                } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setCompletionInput(pathInput);
+                  if (suggestions.length > 0) {
+                    setActiveSuggestion((index) => event.key === "ArrowDown"
+                      ? (index + 1) % suggestions.length
+                      : (index <= 0 ? suggestions.length : index) - 1);
+                  }
+                } else if (suggestionsOpen && (event.key === "Enter" || (event.key === "Tab" && !event.shiftKey))) {
+                  const entry = selectedSuggestion ?? (event.key === "Tab" ? suggestions[0] : undefined);
+                  if (entry) {
+                    event.preventDefault();
+                    completeDirectory(entry);
+                  }
+                }
+              }}
+              style={{ ...textInputStyle, width: "100%", minWidth: 0 }}
+            />
+            {suggestionsOpen && (
+              <div
+                ref={suggestionListRef}
+                id={suggestionListId}
+                className="directory-picker-suggestions"
+                role="listbox"
+                aria-label={t("directoryPicker.directoryPath")}
+                aria-busy={completing}
+                style={{ ...panelSurfaceStyle, position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 1, maxHeight: 240, overflowY: "auto", padding: 4 }}
+              >
+                {completing ? (
+                  <div role="status" style={{ padding: 8, color: "var(--text-dim)", fontSize: 12 }}>{t("directoryPicker.loadingDirectories")}</div>
+                ) : suggestions.map((entry, index) => (
+                  <button
+                    key={entry.path}
+                    id={`${suggestionListId}-${index}`}
+                    className="directory-picker-suggestion"
+                    type="button"
+                    role="option"
+                    aria-selected={index === activeSuggestion}
+                    tabIndex={-1}
+                    title={entry.path}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onPointerMove={() => setActiveSuggestion(index)}
+                    onClick={() => completeDirectory(entry)}
+                    style={{ width: "100%", minHeight: 36, display: "flex", alignItems: "center", gap: 8, padding: "8px", border: 0, borderRadius: 5, background: index === activeSuggestion ? "var(--bg-hover)" : "transparent", color: "var(--text)", cursor: "pointer", textAlign: "left", fontFamily: "var(--font-mono)", fontSize: 12 }}
+                  >
+                    <span style={{ display: "flex", flexShrink: 0 }}><FolderIcon /></span>
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{entry.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <button
             className="directory-picker-action"
             type="submit"

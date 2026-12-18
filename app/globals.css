@@ -3451,6 +3451,7 @@ span.token.table {
   }
   .directory-picker-back,
   .directory-picker-entry,
+  .directory-picker-suggestion,
   .directory-picker-action {
     min-height: 44px !important;
   }
