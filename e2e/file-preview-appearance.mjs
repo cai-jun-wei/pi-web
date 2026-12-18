@@ -15,6 +15,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const scratch = await mkdtemp(path.join(tmpdir(), "pi-file-appearance-"));
 const jiti = createJiti(import.meta.url);
 const { wrapDocxPreviewHtml } = await jiti.import("../lib/docx-preview.ts");
+const { HTML_PREVIEW_SANDBOX } = await jiti.import("../lib/html-preview-sandbox.ts");
 const { IMAGE_EXT_TO_MIME, AUDIO_EXT_TO_MIME, VIDEO_EXT_TO_MIME } = await jiti.import("../lib/file-types.ts");
 const csv = "Name,内容\n" + Array.from({ length: 10_000 }, (_, i) => `row ${i + 1},第 ${i + 1} 条数据`).join("\n");
 const largeChunks = ["first chunk 第一段\n", "middle chunk 中间\n", "last chunk 最后一段\n"];
@@ -172,7 +173,7 @@ try {
     await htmlFrame.getByText("Original HTML layout").waitFor();
     await page.evaluate(() => window.setPreviewSize(24));
     assert.equal(await htmlFrame.locator("body").evaluate(el => getComputedStyle(el).fontSize), "22px", "HTML keeps its source document's typography");
-    assert.equal(await page.locator("iframe").getAttribute("sandbox"), "allow-scripts");
+    assert.equal(await page.locator("iframe").getAttribute("sandbox"), HTML_PREVIEW_SANDBOX);
     await show("bin");
     const binaryNotice = page.locator(".file-viewer-message");
     await binaryNotice.waitFor();
