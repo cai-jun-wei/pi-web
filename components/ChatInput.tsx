@@ -974,11 +974,17 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
       resizeTextarea();
     });
     observer.observe(ta);
+    // A theme can change the default family without changing a font preference.
+    const themeObserver = new MutationObserver(resizeTextarea);
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    document.fonts.addEventListener("loadingdone", resizeTextarea);
     // The cap follows the viewport's height, so a taller window lets a capped
     // draft grow again.
     window.addEventListener("resize", resizeTextarea);
     return () => {
       observer.disconnect();
+      themeObserver.disconnect();
+      document.fonts.removeEventListener("loadingdone", resizeTextarea);
       window.removeEventListener("resize", resizeTextarea);
     };
   }, [resizeTextarea]);

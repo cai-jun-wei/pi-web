@@ -99,9 +99,14 @@ export function TerminalPanel({ tab, active, onNew, onRestart, onClosed, onClose
         fontWeight: readFontWeight(style.getPropertyValue("--font-mono-weight")),
       };
     };
+    const initialFont = readTerminalFont();
+    const initialFontReady = document.fonts.check(`${initialFont.fontWeight} ${fontSizeRef.current}px ${initialFont.fontFamily}`);
     const terminal = new Terminal({
       cursorBlink: true,
-      ...readTerminalFont(),
+      ...initialFont,
+      // xterm measures cells when the family changes. Use a loaded face until
+      // the web font is ready, then update the existing terminal below.
+      fontFamily: initialFontReady ? initialFont.fontFamily : "monospace",
       fontSize: fontSizeRef.current,
       lineHeight: 1.25,
       scrollback: 8000,
@@ -155,11 +160,22 @@ export function TerminalPanel({ tab, active, onNew, onRestart, onClosed, onClose
     const updateFont = () => {
       if (disposed) return;
       const font = readTerminalFont();
-      terminal.options.fontFamily = font.fontFamily;
-      terminal.options.fontWeight = font.fontWeight;
-      fitAndResize();
+      const applyFont = () => {
+        if (disposed) return;
+        const current = readTerminalFont();
+        if (current.fontFamily !== font.fontFamily || current.fontWeight !== font.fontWeight) return;
+        terminal.options.fontFamily = font.fontFamily;
+        terminal.options.fontWeight = font.fontWeight;
+        fitAndResize();
+      };
+      const request = `${font.fontWeight} ${fontSizeRef.current}px ${font.fontFamily}`;
+      if (document.fonts.check(request)) applyFont();
+      else void document.fonts.load(request).then(applyFont, applyFont);
     };
     const unsubscribeFonts = subscribeFontPreferences(updateFont);
+    const themeObserver = new MutationObserver(updateFont);
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    updateFont();
 
     const connect = () => {
       if (disposed || exited || !navigator.onLine) return;
@@ -246,6 +262,7 @@ export function TerminalPanel({ tab, active, onNew, onRestart, onClosed, onClose
       void writer.stop();
       resizeObserver.disconnect();
       unsubscribeFonts();
+      themeObserver.disconnect();
       onData.dispose();
       onResize.dispose();
       window.removeEventListener("pagehide", pageHide);

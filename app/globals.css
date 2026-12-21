@@ -322,12 +322,44 @@ html[data-theme="zenburn"],
   --warning: #dfaf8f;
 }
 
+/* Self-hosted IDEA fonts; the browser loads them only when a font stack uses them. */
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter/InterVariable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter/InterVariable-Italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pi Web JetBrains Mono";
+  src: url("/fonts/jetbrains-mono/JetBrainsMono.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pi Web JetBrains Mono";
+  src: url("/fonts/jetbrains-mono/JetBrainsMono-Italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 100 800;
+  font-display: swap;
+}
+
 /* IntelliJ IDEA's New UI Dark palette: expUI_dark.theme.json and
    expUI_darkScheme.xml from IDEA 2026.3. Blue11 and Gray10 keep small text
    readable on the Blue2 selection; comments use Gray9 for the same reason. */
 html[data-theme="intellij"],
 [data-theme="intellij"] {
   color-scheme: dark;
+  --font-ui-default: "Inter", -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono-default: "Terminal Drawing", "Terminal Drawing Windows", "Pi Web JetBrains Mono", var(--font-noto-mono), 'Fira Code', 'Consolas', ui-monospace, 'PingFang SC', 'Microsoft YaHei', monospace;
   --bg: #1e1f22;
   --bg-panel: #2b2d30;
   --bg-hover: #393b40;
