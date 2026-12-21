@@ -42,7 +42,7 @@ export function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, c
   const cacheMissText = cacheMisses ? cacheMissSummaryText(t, cacheMisses) : undefined;
 
   return (
-    <div data-process-details style={{ marginBottom: 2 }}>
+    <div data-process-details style={{ marginBottom: open ? 2 : 0 }}>
       <div
         ref={headerRef}
         data-process-header=""
@@ -60,21 +60,22 @@ export function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, c
         style={{
           display: "flex",
           alignItems: "center",
-          gap: 8,
+          gap: 4,
           width: "auto",
           maxWidth: "100%",
-          minHeight: 24,
-          padding: "2px 0",
+          minHeight: open ? 24 : 16,
+          padding: open ? "2px 0" : "0",
           border: "none",
           background: "transparent",
           color: "var(--text-muted)",
           cursor: "pointer",
-          fontSize: 12,
+          fontSize: 11,
+          lineHeight: "16px",
           textAlign: "left",
         }}
         title={t(open ? "chat.collapseProcess" : "chat.expandProcess")}
       >
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0, transform: open ? "rotate(90deg)" : "none" }}>
+        <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0, transform: open ? "rotate(90deg)" : "none" }}>
           <polyline points="4 2.5 7.5 6 4 9.5" />
         </svg>
         <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
