@@ -834,7 +834,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   const loadContext = useCallback(async (sid: string, leafId: string | null, before?: string | null, options?: { tail?: number; signal?: AbortSignal }) => {
     try {
-      const params = new URLSearchParams({ deferThinking: "1", deferMedia: "1" });
+      const params = new URLSearchParams({ deferThinking: "1", deferMedia: "1", deferUploads: "1" });
       if (leafId) params.set("leafId", leafId);
       // Page upward: ask the server for the `tail` ancestors preceding `before`,
       // then prepend them. Omitting `before` fetches the most-recent `tail`.
@@ -1375,7 +1375,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const idleReadAfterBashRef = useRef<string | null>(null);
   const readIdleMessages = useCallback(async (sid: string) => {
     // `tail` counts user and assistant entries: 1 reads from the newest of them to the leaf.
-    const params = new URLSearchParams({ deferThinking: "1", deferMedia: "1", tail: "1" });
+    const params = new URLSearchParams({ deferThinking: "1", deferMedia: "1", deferUploads: "1", tail: "1" });
     const res = await fetch(`/api/sessions/${encodeURIComponent(sid)}/context?${params}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const { context, leafId } = await res.json() as { context: SessionData["context"]; leafId?: string | null };
@@ -1433,6 +1433,20 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         closeEvents();
         deleteSessionViewSnapshot(sid);
         onSessionEnded?.(sid);
+        return;
+      }
+      case "session_replaced": {
+        // An extension command's ctx.newSession() (#2155): the page goes to the new session as
+        // after a fork, the composer's draft with it; this session closes once the command ends.
+        const sid = sessionIdRef.current;
+        if (!sid || event.sessionId !== sid || typeof event.newSessionId !== "string" || !event.newSessionId) return;
+        endedSessionRef.current = sid;
+        cancelEventStreamGrace();
+        closeEvents();
+        const input = opts.chatInputRef?.current;
+        if (input) input.rekeyDraft(sid, event.newSessionId);
+        else rekeyDraft(sid, event.newSessionId);
+        onSessionForked?.(event.newSessionId);
         return;
       }
       case "connected": {
@@ -1787,7 +1801,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         removeExtensionDialog(event.id);
         break;
     }
-  }, [addNotice, applyExtensionDisplays, applyLiveUsage, cancelEventStreamGrace, closeEvents, dispatch, extensionUiConnected, handleExtensionUiRequest, loadSession, markPromptLanded, notifyPromptStage, onAgentEnd, onSessionEnded, onToolEnd, opts.chatInputRef, onStreamOutput, refreshContextUsage, removeExtensionDialog, scheduleEventStreamClose, settleUiStage, syncLiveModel]);
+  }, [addNotice, applyExtensionDisplays, applyLiveUsage, cancelEventStreamGrace, closeEvents, dispatch, extensionUiConnected, handleExtensionUiRequest, loadSession, markPromptLanded, notifyPromptStage, onAgentEnd, onSessionEnded, onSessionForked, onToolEnd, opts.chatInputRef, onStreamOutput, refreshContextUsage, removeExtensionDialog, scheduleEventStreamClose, settleUiStage, syncLiveModel]);
   handleAgentEventRef.current = handleAgentEvent;
 
   const handleSend = useCallback(async (message: string, images?: AttachedImage[]) => {
