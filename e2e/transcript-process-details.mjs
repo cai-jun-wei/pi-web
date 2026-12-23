@@ -69,7 +69,17 @@ try {
   const bundle = await readFile(path.join(scratch, "bundle.js"));
   const css = (await readFile(path.join(root, "app/globals.css"), "utf8")).replace(/^@import[^;]+;/gm, "");
   browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || "msedge" });
-  for (const width of [1280, 375]) {
+  for (const { width, side } of [
+    { width: 1280, side: false }, { width: 375, side: false },
+    { width: 1280, side: true }, { width: 375, side: true },
+  ]) {
+    const activeMessages = side ? [
+      { role: "user", content: "Inherited parent question", timestamp: 500 },
+      assistant([{ type: "text", text: "Inherited parent answer" }], { model: "parent-model", stopReason: "stop" }),
+      { role: "custom", customType: "pi-web:side-boundary", display: false, content: "Side chat", timestamp: 900 },
+      ...messages,
+    ] : messages;
+    const activeContext = { ...context, messages: activeMessages, entryIds: activeMessages.map((_, index) => `entry-${index}`) };
     const page = await browser.newPage({ viewport: { width, height: 800 }, locale: "en-US" });
     const errors = [];
     page.on("pageerror", error => {
@@ -80,15 +90,27 @@ try {
       const url = new URL(route.request().url());
       if (url.pathname === "/bundle.js") return route.fulfill({ contentType: "text/javascript; charset=utf-8", body: bundle });
       if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: `<meta charset="utf-8"><style>${css}\n* { box-sizing: border-box; } :root { --font-mono: Consolas, monospace; } body { margin: 0; } #fixture { height: 100vh; display: flex; }</style><div id="fixture"></div><script src="/bundle.js"></script>` });
-      if (url.pathname === `/api/sessions/${session.id}`) return route.fulfill({ json: { sessionId: session.id, filePath: session.filePath, totalActiveMs: 0, tree: [], leafId: "entry-4", context } });
+      if (url.pathname === `/api/sessions/${session.id}`) return route.fulfill({ json: { sessionId: session.id, filePath: session.filePath, totalActiveMs: 0, tree: [], leafId: activeContext.entryIds.at(-1), context: activeContext } });
       if (url.pathname === "/api/models") return route.fulfill({ json: { models: {}, modelList: [] } });
-      if (url.pathname.endsWith("/context")) return route.fulfill({ json: { context } });
+      if (url.pathname.endsWith("/context")) return route.fulfill({ json: { context: activeContext } });
       return route.fulfill({ json: { state: {}, running: false, commands: [], tools: [] } });
     });
     await page.goto("http://transcript-process.test/");
     await page.getByText("Finished checking", { exact: true }).waitFor({ timeout: 10_000 }).catch(async error => {
       throw new Error(`${error.message}\nBrowser errors: ${errors.join("; ")}\nPage text: ${await page.locator("body").innerText()}`);
     });
+    if (side) {
+      assert.equal(await page.getByText("Inherited parent answer", { exact: true }).count(), 0);
+      assert.equal(await page.locator("[data-model-change]").count(), 0, "a hidden parent model does not mark the side chat's first reply as a switch");
+      const toggle = page.getByRole("button", { name: "Show parent history", exact: true });
+      await toggle.focus();
+      await toggle.press("Enter");
+      await page.getByText("Inherited parent answer", { exact: true }).waitFor();
+      assert.equal(await page.locator("[data-model-change]").count(), 1, "expanded history includes the switch from the parent model");
+      await page.getByRole("button", { name: "Hide parent history", exact: true }).press("Space");
+      assert.equal(await page.getByText("Inherited parent answer", { exact: true }).count(), 0);
+      assert.equal(await page.locator("[data-model-change]").count(), 0);
+    }
     const groups = page.locator("[data-process-details]");
     const disclosures = groups.locator("[data-process-header] > button");
     assert.equal(await groups.count(), 2, "consecutive calls across messages share a fold");
@@ -148,7 +170,7 @@ try {
     assert.equal(await page.locator("[data-model-change]").count(), 1, "a switch is marked once across streamed and completed messages");
     assert.deepEqual(errors, []);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    console.log(`PASS: ${width}px transcript text, grouped activity, keyboard toggles, live append, and streaming`);
+    console.log(`PASS: ${width}px ${side ? "side chat with inherited history" : "main chat"}, transcript text, grouped activity, keyboard toggles, live append, and streaming`);
     await page.close();
   }
 } finally {

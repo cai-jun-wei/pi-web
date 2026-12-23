@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Translate } from "@/lib/i18n/types";
 import { formatTurnDuration } from "@/lib/turn-duration";
 import type { CacheMissSummary } from "@/lib/transcript-notices";
@@ -79,7 +79,7 @@ export function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, c
           <polyline points="4 2.5 7.5 6 4 9.5" />
         </svg>
         <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {summary}
+          <bdi>{summary}</bdi>
         </span>
       </button>
       </div>
@@ -87,7 +87,7 @@ export function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, c
         {open && (
           <>
             <div style={{ marginBottom: 3, color: "var(--text-muted)", fontSize: 11 }}>
-              {parts.join(" · ")}
+              {parts.map((part, index) => <Fragment key={index}>{index > 0 && " · "}<bdi>{part}</bdi></Fragment>)}
               {cacheMissText && <span style={{ color: TRANSCRIPT_NOTICE_WARNING_COLOR }}>{` · ${cacheMissText}`}</span>}
             </div>
             {children}
