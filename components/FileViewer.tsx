@@ -67,6 +67,7 @@ import { errorMessage } from "@/lib/errors";
 import { diffGapLabel, parseUnifiedPatch, unifiedDiffLines, type SplitDiffCell, type SplitDiffCellType, type SplitDiffGap, type SplitDiffRow, type UnifiedDiffLine } from "@/lib/patch";
 import type { GitFileDiffResponse } from "@/lib/git-types";
 import { useI18n } from "@/hooks/useI18n";
+import { useMathPlugins } from "@/hooks/useMathPlugins";
 import {
   resolveInitialFileDisplayMode,
   resolveInitialWrapLines,
@@ -1617,6 +1618,7 @@ function TextFileViewer({
     [data],
   );
 
+  const markdownPreviewPlugins = useMathPlugins(markdownPreviewRehypePlugins);
   const markdownPreview = useMemo(
     () => (frontmatter ? normalizeDisplayMath(frontmatter.body) : ""),
     [frontmatter],
@@ -2222,7 +2224,7 @@ function TextFileViewer({
             {frontmatter?.data && <FrontmatterCard data={frontmatter.data} />}
             <ReactMarkdown
               remarkPlugins={markdownPreviewRemarkPlugins}
-              rehypePlugins={markdownPreviewRehypePlugins}
+              rehypePlugins={markdownPreviewPlugins}
               urlTransform={onOpenFile ? markdownUrlTransform : markdownAppUrlTransform}
               components={markdownComponents}
             >

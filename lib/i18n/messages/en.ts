@@ -854,6 +854,7 @@ export const enMessages = {
   "chat.filesWritten": "Files changed",
   "chat.openWrittenFile": "Open {name}",
   "chat.loadEarlier": "Scroll up to load earlier messages",
+  "chat.entryLabel": "Label: {label}",
   "chat.scrollToLatest": "Scroll to latest",
   "chat.extensionRequest": "extension request",
   "chat.extensionExpiresIn": "expires in {seconds}s",

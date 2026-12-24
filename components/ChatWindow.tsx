@@ -33,6 +33,7 @@ import {
   hasAssistantAnswer,
   hasTurnRef,
   isHiddenCustomMessage,
+  isHiddenMessage,
   splitFinalAssistantBlocks,
   liveOutputPreview,
   LIVE_OUTPUT_PREVIEW_LINES,
@@ -54,6 +55,7 @@ import { DirectoryPicker } from "./DirectoryPicker";
 import { GetStarted } from "./GetStarted";
 import { lastSeenNoModels, recordModelAvailability, showsModelOnboarding } from "@/lib/model-onboarding";
 import { ChatMinimap, minimapHasRows, useMessageRefs } from "./ChatMinimap";
+import { EntryLabelMark } from "./EntryLabel";
 import { MobileMinimap } from "./MobileMinimap";
 import { QuoteSelectionPopover } from "./QuoteSelectionPopover";
 import { ExtensionHeader, ExtensionStatusBar } from "./ExtensionStatusBar";
@@ -62,6 +64,7 @@ import { TerminalExtraKeys, useTerminalExtraKeysVisible, useTerminalModifiers } 
 import { CustomUiKeyInput } from "./CustomUiKeyInput";
 import { createLongLivedUiFeed, type LongLivedUiFeed } from "@/lib/long-lived-ui-feed";
 import { createChatToolbarFeed, type ChatToolbarFeed } from "@/lib/chat-toolbar-feed";
+import { labelsByMessage, type EntryLabels } from "@/lib/entry-labels";
 import { PluginUiCard, showsPluginUiCard } from "./PluginUiCard";
 import { useI18n } from "@/hooks/useI18n";
 import { phaseLabel } from "@/lib/chat-phase-label";
@@ -322,9 +325,9 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
   // hook's reports go into it, and AppShell subscribes to it.
   const [toolbarFeed] = useState(createChatToolbarFeed);
   const [toolbarReports] = useState(() => ({
-    onBranchDataChange: (tree: SessionTreeNode[], activeLeafId: string | null, onLeafChange: (leafId: string | null) => void, locked: boolean) => {
+    onBranchDataChange: (tree: SessionTreeNode[], activeLeafId: string | null, onLeafChange: (leafId: string | null) => void, locked: boolean, labels: EntryLabels | undefined) => {
       toolbarFeed.setActions({ changeLeaf: onLeafChange });
-      toolbarFeed.set({ branchTree: tree, branchActiveLeafId: activeLeafId, branchSwitchLocked: locked });
+      toolbarFeed.set({ branchTree: tree, branchActiveLeafId: activeLeafId, branchSwitchLocked: locked, branchLabels: labels });
     },
     onSystemPromptChange: (prompt: string | null) => toolbarFeed.set({ systemPrompt: prompt }),
     onSystemToolsChange: (tools: ToolEntry[] | null) => toolbarFeed.set({ systemTools: tools }),
@@ -338,6 +341,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
   }, [toolbarFeed, onToolbarFeed]);
 
   const {
+    data: sessionData,
     loading, error, messages, activeToolResults, toolClocks, entryIds, messageKeys, liveUserEntryIds, historyCursor, hasEarlierMessages, earlierTurnCount, streamingStore,
     agentRunning, bashRunning, pendingBash, modelNames, modelList, modelsListed, modelError, missingCwd, canForkMissingCwd, modelScopeWarnings, isModelScopeActive, allModelList, modelThinkingLevels, modelThinkingLevelMaps, toolPreset, thinkingLevel,
     retryInfo, contextUsage, forkingEntryId,
@@ -812,6 +816,13 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
   const turnAnchors = useMemo(() => getTurnAnchors(displayMessages, { openTail }), [displayMessages, openTail]);
   const modelChanges = useMemo(() => getAssistantModelChanges(displayMessages), [displayMessages]);
   const previousAssistant = useMemo(() => displayMessages.findLast((message): message is AssistantMessage => message.role === "assistant" && Boolean(message.provider && message.model)), [displayMessages]);
+  // pi's entry labels on the messages they mark (lib/entry-labels.ts): a mark above each in the transcript, and on its turn in the minimap.
+  const sessionLabels = sessionData?.labels;
+  const messageLabels = useMemo(() => labelsByMessage(messages, entryIds, sessionLabels), [messages, entryIds, sessionLabels]);
+  const displayMessageLabels = useMemo(
+    () => (messageLabels && sideHistory.displayOffset > 0 ? messageLabels.slice(sideHistory.displayOffset) : messageLabels),
+    [messageLabels, sideHistory.displayOffset],
+  );
   const turnRefCount = displayMessages.reduce((count, message, idx) => count + (hasTurnRef(message, turnAnchors[idx]) ? 1 : 0), 0);
   // Stable Map identity: `messages` doesn't change during streaming updates
   // (the streaming message lives in streamingStore), so memoized MessageViews
@@ -1185,7 +1196,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
               const isAnchor = (idx: number) => idx >= displayOffset && Boolean(turnAnchors[idx - displayOffset]);
               let lastUserIdx = -1;
               for (let i = messages.length - 1; i >= displayOffset; i--) {
-                if (messages[i].role === "user") { lastUserIdx = i; break; }
+                if (messages[i].role === "user" && !isHiddenMessage(messages[i])) { lastUserIdx = i; break; }
               }
               // Anchor for live-tail detection. A compaction summary or subagent
               // completion can sit after the last user message and own the
@@ -1208,7 +1219,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                 if (idx === lastUserIdx) { (lastUserMsgRef as { current: HTMLDivElement | null }).current = el; }
               };
 
-              const renderMessage = (idx: number, options: { attachRef?: boolean; keyPrefix?: string; messageOverride?: AgentMessage; assistantView?: "text" | "process"; showTimestamp?: boolean; writtenFiles?: WrittenFile[]; recoverTruncation?: boolean; turnDurationMs?: number; withNotices?: boolean } = {}): ReactNode => {
+              const renderMessage = (idx: number, options: { attachRef?: boolean; keyPrefix?: string; messageOverride?: AgentMessage; assistantView?: "text" | "process"; showTimestamp?: boolean; writtenFiles?: WrittenFile[]; recoverTruncation?: boolean; turnDurationMs?: number; withNotices?: boolean; withLabels?: boolean } = {}): ReactNode => {
                 const msg = options.messageOverride ?? messages[idx];
                 if (msg.role === "custom" && msg.customType === SIDE_BOUNDARY_MESSAGE_TYPE) {
                   return (
@@ -1220,7 +1231,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                     />
                   );
                 }
-                if (isHiddenCustomMessage(msg)) return null;
+                if (isHiddenMessage(msg)) return null;
                 // pi's notices.* (#1265): read from the stored message, not a turn view's copy.
                 const notices = options.withNotices === false ? [] : getTranscriptNotices(messages[idx]);
                 const isVisible = hasTurnRef(msg, isAnchor(idx));
@@ -1274,10 +1285,13 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                   />
                 );
                 const noticeLines = notices.length > 0 ? <TranscriptNoticeLines key={`${keyPrefix}-notices-${messageKey}`} notices={notices} /> : null;
+                const labels = options.withLabels === false ? undefined : messageLabels?.[idx];
+                const labelMark = labels ? <EntryLabelMark key={`${keyPrefix}-labels-${messageKey}`} labels={labels} align={msg.role === "user" ? "end" : "start"} /> : null;
                 // One shape with or without notices, so lines arriving on a reload do not remount the view.
-                if (!isVisible || currentRefIdx === undefined) return <Fragment key={`${keyPrefix}-${messageKey}`}>{view}{noticeLines}</Fragment>;
+                if (!isVisible || currentRefIdx === undefined) return <Fragment key={`${keyPrefix}-${messageKey}`}>{labelMark}{view}{noticeLines}</Fragment>;
                 return (
                   <div key={`${keyPrefix}-${messageKey}`} data-entry-id={entryIds[idx]} ref={options.attachRef === false ? undefined : attachVisibleRef(idx, currentRefIdx)}>
+                    {labelMark}
                     {view}
                     {noticeLines}
                   </div>
@@ -1332,15 +1346,20 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                 let processStartIdx = -1;
                 let processRefIdx: number | undefined;
                 let revealProcess = false;
+                let processLabels: string[] = [];
                 const flushProcess = () => {
                   if (processViews.length === 0) return;
                   const refIdx = processRefIdx;
+                  const processLabelMark = processLabels.length > 0
+                    ? <EntryLabelMark key={`process-labels-${messageKeys[processStartIdx]}`} labels={processLabels} align="start" />
+                    : null;
                   rendered.push(
                     <div
                       key={`process-group-${messageKeys[processStartIdx]}`}
                       data-entry-id={entryIds[processStartIdx]}
                       ref={refIdx === undefined ? undefined : (el) => { messageRefs.current[refIdx] = el; }}
                     >
+                      {processLabelMark}
                       <ProcessDetailsGroup messageCount={processMessages.length} toolCallCount={processToolCount} cost={sumCost(processMessages)} cacheMisses={summarizeCacheMisses(processMessages)} reveal={revealProcess} t={t}>
                         {processViews}
                       </ProcessDetailsGroup>
@@ -1352,6 +1371,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                   processStartIdx = -1;
                   processRefIdx = undefined;
                   revealProcess = false;
+                  processLabels = [];
                 };
 
                 for (let renderIdx = userIdx + 1; renderIdx < endIdx; renderIdx++) {
@@ -1391,11 +1411,13 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                     processMessages.push(message);
                     processToolCount += countToolCallBlocks(processBlocks);
                     revealProcess ||= Boolean(pendingSearchScroll && entryIds[renderIdx] === pendingSearchScroll.entryId && searchBlock && processBlocks.includes(searchBlock));
+                    processLabels.push(...(messageLabels?.[renderIdx] ?? []));
                     processViews.push(renderMessage(renderIdx, {
                       assistantView: "process",
                       attachRef: false,
                       keyPrefix: "process",
                       showTimestamp: false,
+                      withLabels: false,
                     }));
                   } else if (!hasText && !hasNotice) {
                     // Notices from an otherwise empty response still have a place in the transcript.
@@ -1579,6 +1601,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
               onRevealHistory={revealHistoryForMinimap}
               turnsBefore={visibleEarlierTurnCount}
               turnAnchors={turnAnchors}
+              messageLabels={displayMessageLabels}
             />
           )}
         </div>
@@ -1595,6 +1618,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
           onRevealHistory={revealHistoryForMinimap}
           turnsBefore={visibleEarlierTurnCount}
           turnAnchors={turnAnchors}
+          messageLabels={displayMessageLabels}
         />
       )}
       {forkPickerOpen && (
