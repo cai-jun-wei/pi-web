@@ -6,11 +6,12 @@
 // answers and input to it; the host reaches the session only through `options`.
 
 import type { PiWebAgentEvent } from "./agent-events";
+import type { CustomUiInput } from "./custom-ui-input";
 import { Theme } from "@earendil-works/pi-coding-agent";
 import { KeybindingsManager as TuiKeybindingsManager, TUI_KEYBINDINGS } from "@earendil-works/pi-tui";
 import { randomUUID } from "crypto";
 import type { ExtensionUiContextLike, ToolInfo } from "./pi-types";
-import type { BlockingExtensionUiRequest, ExtensionUiRequest, ExtensionUiResponse, ExtensionWidgetItem, WebCardOnRequest } from "./types";
+import type { BlockingExtensionUiRequest, ExtensionUiRequest, ExtensionUiResponse, ExtensionWidgetItem, NestedToolCall, WebCardOnRequest } from "./types";
 import { extensionUiTheme } from "./extension-ui-theme";
 import { createGitBranchSource, ExtensionFrameSlot, gitBranchSourceReady, prepareGitBranchSource, type ExtensionFrameFactory, type GitBranchSource } from "./extension-frame";
 import { createHeadlessCustomUiTui, DEFAULT_CUSTOM_UI_COLUMNS, MAX_CUSTOM_UI_COLUMNS, MIN_CUSTOM_UI_COLUMNS, type HeadlessCustomUiTui } from "./custom-ui-terminal";
@@ -67,6 +68,8 @@ type ActiveCustomUi = {
   inPanel: boolean;
   /** pi's `custom(…, { blocked })`: the extension says it waits on the person, and for what. */
   blockedMessage?: string;
+  /** No run waits for it (ExtensionUiRequest's `besideRun`). */
+  besideRun: boolean;
 };
 
 /**
@@ -87,7 +90,7 @@ function customUiBlockedMessage(options: unknown): string | undefined {
  * command's `custom()` named, with what the extension handed over to feed it.
  */
 type CustomUiClaim =
-  | { toolCallId: string }
+  | { toolCallId: string; nestedTool?: NestedToolCall }
   | {
     card: WebCardModuleRef;
     placement: WebCardPlacement;
@@ -111,6 +114,13 @@ function firstLine(text: string): string {
   return text.split(/\r?\n/, 1)[0]?.trim() ?? "";
 }
 
+/** The `overlayOptions` of pi's `custom()`: an object, or a function that returns one. */
+function overlayOptionsOf(options: unknown): { width?: unknown; nonCapturing?: unknown } {
+  const given = (options as { overlayOptions?: unknown } | null | undefined)?.overlayOptions;
+  const resolved: unknown = typeof given === "function" ? given() : given;
+  return resolved && typeof resolved === "object" ? resolved : {};
+}
+
 /** An extension's dialog on a wrapper already disposed, which no page can answer. */
 function closedSessionUiError(): Error {
   return new Error("The session has closed; no dialog can be shown");
@@ -127,8 +137,12 @@ export interface ExtensionUiHostOptions {
   getAllTools(): ToolInfo[];
   /** The tool a running call belongs to, for a tool card's claim. */
   toolNameOfCall(toolCallId: string): string | undefined;
+  /** The running call another tool made under this id, for the same claim. */
+  nestedToolCall(toolCallId: string): NestedToolCall | undefined;
   /** The extension command running in this session right now (`commandPromptScope`), if any. */
   commandScope(): { command: McpCommandCandidate; release: () => void } | undefined;
+  /** What is being opened is a command's own: no run waits for it. */
+  isCommandsOwnUi(): boolean;
   webPlugins?: WebPluginHost;
   /** Remember this session's cards for its folder (a normal session's, not a subagent's). */
   rememberWebCards: boolean;
@@ -536,12 +550,7 @@ export class ExtensionUiHost {
     this.renderExtensionWidget(active);
   }
 
-  private getCustomUiWidth(options: unknown): number {
-    if (!options || typeof options !== "object") return DEFAULT_CUSTOM_UI_COLUMNS;
-    const overlayOptions = (options as { overlayOptions?: unknown }).overlayOptions;
-    const resolved = typeof overlayOptions === "function" ? overlayOptions() : overlayOptions;
-    if (!resolved || typeof resolved !== "object") return DEFAULT_CUSTOM_UI_COLUMNS;
-    const width = (resolved as { width?: unknown }).width;
+  private getCustomUiWidth(width: unknown): number {
     return typeof width === "number" && Number.isFinite(width)
       ? Math.max(40, Math.min(MAX_CUSTOM_UI_COLUMNS, Math.round(width)))
       : DEFAULT_CUSTOM_UI_COLUMNS;
@@ -581,6 +590,7 @@ export class ExtensionUiHost {
       id,
       method: "custom",
       lines,
+      ...(custom.besideRun ? { besideRun: true } : {}),
       ...(claim ? { webCard: this.webCardForRequest(id, claim) } : {}),
     };
     this.pendingUiRequests.set(id, event);
@@ -611,7 +621,7 @@ export class ExtensionUiHost {
    * that are not JSON within 64 KiB, leave the card with the last ones it had.
    */
   private webCardForRequest(id: string, claim: CustomUiClaim): WebCardOnRequest {
-    if ("toolCallId" in claim) return { toolCallId: claim.toolCallId };
+    if ("toolCallId" in claim) return claim;
     if (claim.props) {
       try {
         const json = JSON.stringify(claim.props());
@@ -642,9 +652,10 @@ export class ExtensionUiHost {
     const id = this.claimingCustomUiId;
     if (!id) return;
     if ("toolCallId" in claim) {
-      const toolName = this.options.toolNameOfCall(claim.toolCallId);
+      const nestedTool = this.options.nestedToolCall(claim.toolCallId);
+      const toolName = nestedTool?.name ?? this.options.toolNameOfCall(claim.toolCallId);
       if (toolName === undefined || !this.getWebCards().has(toolName)) return;
-      this.claimedCustomUis.set(id, { toolCallId: claim.toolCallId });
+      this.claimedCustomUis.set(id, { toolCallId: claim.toolCallId, ...(nestedTool ? { nestedTool } : {}) });
       return;
     }
     const scope = this.options.commandScope();
@@ -665,11 +676,20 @@ export class ExtensionUiHost {
     return claim && "card" in claim && this.activeCustomUis.has(id) ? claim.card : null;
   }
 
+  /** What the page hands a custom UI, one at a time and in its order (`lib/custom-ui-input.ts`). */
+  takeCustomUiInput(input: CustomUiInput): void {
+    switch (input.type) {
+      case "extension_ui_input": return this.handleExtensionUiInput(input.id, input.data);
+      case "custom_ui_message": return this.sendWebCardMessage(input.id, input.message);
+      case "custom_ui_result": return this.settleClaimedCustomUi(input.id, input.value);
+    }
+  }
+
   /**
    * A command card's `send(message)`: the extension's `onMessage` gets it, as its component's
    * `handleInput` gets a key, and the card is drawn again from its props.
    */
-  sendWebCardMessage(id: unknown, message: unknown): void {
+  private sendWebCardMessage(id: unknown, message: unknown): void {
     if (typeof id !== "string") return;
     const claim = this.claimedCustomUis.get(id);
     const custom = this.activeCustomUis.get(id);
@@ -695,7 +715,7 @@ export class ExtensionUiHost {
   }
 
   /** A card's `done(value)`: only a claimed request that is still open takes it. */
-  settleClaimedCustomUi(id: unknown, value: unknown): void {
+  private settleClaimedCustomUi(id: unknown, value: unknown): void {
     if (typeof id !== "string" || !this.claimedCustomUis.has(id) || !this.activeCustomUis.has(id)) return;
     this.closeCustomUi(id, value);
   }
@@ -722,7 +742,7 @@ export class ExtensionUiHost {
     custom.resolve(value);
   }
 
-  handleExtensionUiInput(id: string, data: string): void {
+  private handleExtensionUiInput(id: string, data: string): void {
     const custom = this.activeCustomUis.get(id);
     if (!custom || typeof data !== "string") return;
     try {
@@ -750,7 +770,11 @@ export class ExtensionUiHost {
     if (stopSignal.aborted) return Promise.reject(stopSignal.reason);
 
     const id = randomUUID();
-    const width = this.getCustomUiWidth(options);
+    const overlay = overlayOptionsOf(options);
+    const width = this.getCustomUiWidth(overlay.width);
+    // pi's TUI leaves the keys to the editor beside a `nonCapturing` overlay.
+    const besideRun = this.options.isCommandsOwnUi()
+      || (Boolean((options as { overlay?: unknown } | null | undefined)?.overlay) && overlay.nonCapturing === true);
     const scope = this.options.commandScope();
 
     return new Promise<T>((resolve, reject) => {
@@ -819,6 +843,7 @@ export class ExtensionUiHost {
             settled: false,
             inPanel,
             blockedMessage: customUiBlockedMessage(options),
+            besideRun,
           };
           this.activeCustomUis.set(id, custom);
           if (inPanel) {

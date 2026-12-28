@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { vscDarkPlus } from "react-syntax-highlighter/dist/cjs/styles/prism";
+import vscDarkPlus from "react-syntax-highlighter/dist/esm/styles/prism/vsc-dark-plus";
 
 // Both chat fences and file/diff views use these semantic colors. A palette
 // can override them through CSS without retokenizing an unchanged code block.

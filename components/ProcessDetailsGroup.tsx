@@ -1,6 +1,7 @@
 "use client";
 
-import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useId, useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useFoldInPlace } from "@/hooks/useFoldInPlace";
 import type { Translate } from "@/lib/i18n/types";
 import { formatTurnDuration } from "@/lib/turn-duration";
 import type { CacheMissSummary } from "@/lib/transcript-notices";
@@ -19,20 +20,11 @@ export function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, c
 }) {
   const [expanded, setExpanded] = useState(false);
   const contentId = useId();
-  const headerRef = useRef<HTMLDivElement>(null);
-  const foldFromTopRef = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    const fromTop = foldFromTopRef.current;
-    foldFromTopRef.current = null;
-    const header = headerRef.current;
-    if (fromTop === null || !header) return;
-    const container = scrollParent(header);
-    if (container) container.scrollTop += header.getBoundingClientRect().top - fromTop;
-  }, [expanded]);
+  const open = expanded || reveal;
+  const { ref: headerRef, holdPlace } = useFoldInPlace<HTMLDivElement>(open);
   useLayoutEffect(() => {
     if (reveal) setExpanded(true);
   }, [reveal]);
-  const open = expanded || reveal;
   const summary = toolCallCount > 0
     ? `${toolCallCount} ${t(toolCallCount === 1 ? "chat.toolCall" : "chat.toolCalls")}`
     : t("i18n.thinking");
@@ -46,7 +38,7 @@ export function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, c
       <div
         ref={headerRef}
         data-process-header=""
-        style={open ? { position: "sticky", top: "calc(var(--spacing) * -4)", zIndex: 2, background: "var(--bg)" } : undefined}
+        style={open ? { position: "sticky", top: "calc(var(--spacing) * -4)", zIndex: 3, background: "var(--bg)" } : undefined}
       >
       <button
         type="button"
@@ -54,7 +46,7 @@ export function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, c
         aria-controls={contentId}
         aria-label={`${t("chat.processDetails")} · ${summary}`}
         onClick={() => {
-          if (expanded && headerRef.current) foldFromTopRef.current = headerRef.current.getBoundingClientRect().top;
+          if (expanded) holdPlace();
           setExpanded((value) => !value);
         }}
         style={{
@@ -83,7 +75,11 @@ export function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, c
         </span>
       </button>
       </div>
-      <div id={contentId} hidden={!open} style={open ? { marginTop: 3 } : undefined}>
+      <div id={contentId} hidden={!open} style={open ? {
+        marginTop: 3,
+        "--stuck-top": "calc(24px - var(--spacing) * 4)",
+        "--card-stuck-top": "calc(24px - var(--spacing) * 4)",
+      } as CSSProperties : undefined}>
         {open && (
           <>
             <div style={{ marginBottom: 3, color: "var(--text-muted)", fontSize: 11 }}>
@@ -96,12 +92,4 @@ export function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, c
       </div>
     </div>
   );
-}
-
-function scrollParent(element: HTMLElement): HTMLElement | null {
-  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-    const { overflowY } = getComputedStyle(parent);
-    if (overflowY === "auto" || overflowY === "scroll") return parent;
-  }
-  return null;
 }

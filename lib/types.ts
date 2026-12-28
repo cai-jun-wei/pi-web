@@ -214,6 +214,11 @@ export type ExtensionUiRequest =
       lines: string[];
       closed?: boolean;
       /**
+       * pi-web's own: no run waits for this one, so messages go to the agent beside it. A command
+       * opened it for itself, or it is an overlay that leaves the keys to the editor.
+       */
+      besideRun?: true;
+      /**
        * pi-web's own: a web card answers this request (ADR 0008), and `lines` are its fallback.
        * A tool call's card, or the card a command's `custom()` named: its placement and the
        * JSON its `props()` returned at this render.
@@ -221,9 +226,16 @@ export type ExtensionUiRequest =
       webCard?: WebCardOnRequest;
     };
 
+/** A call another tool made while it ran (`ctx.executeTool()`, a codemode script's). */
+export type NestedToolCall = { name: string; args: unknown };
+
 export type WebCardOnRequest =
-  | { toolCallId: string }
+  /** `nestedTool`: the call has no tool card of its own in the page, so what it is comes along. */
+  | { toolCallId: string; nestedTool?: NestedToolCall }
   | { placement: "float" | "panel"; props?: unknown };
+
+/** The open request a tool call's web card answers. */
+export type WebCardWait = { requestId: string; nestedTool?: NestedToolCall };
 
 export type BlockingExtensionUiRequest = Extract<
   ExtensionUiRequest,
