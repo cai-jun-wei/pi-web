@@ -723,7 +723,7 @@ test("shows and locks the optimistic model while a switch is pending", () => {
         onModelChange() {},
         isStreaming: false,
         model: { provider: "deepseek", modelId: "deepseek-v4-flash" },
-        modelList: [{ provider: "deepseek", id: "deepseek-v4-flash", name: "DeepSeek V4 Flash" }],
+        modelList: [{ provider: "deepseek", providerName: "DeepSeek", id: "deepseek-v4-flash", name: "DeepSeek V4 Flash" }],
         modelSwitching: true,
       }),
     ),
@@ -732,8 +732,8 @@ test("shows and locks the optimistic model while a switch is pending", () => {
   assert.match(html, /title="Switching model"/);
   assert.match(html, /aria-busy="true"/);
   assert.match(html, /disabled=""/);
-  assert.match(html, />DeepSeek V4 Flash</);
-  assert.match(html, /animation:spin 0\.8s linear infinite/);
+  assert.match(html, />DeepSeek · DeepSeek V4 Flash</);
+  assert.match(html, /class="animate-spin motion-reduce:animate-none"/);
 });
 
 test("the live model selector can reapply its current model without changing draft-field selection behavior", () => {
