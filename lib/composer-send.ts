@@ -29,7 +29,7 @@ export interface BuiltinCommandComposer {
   attachedImagesRef: { readonly current: readonly unknown[] };
   clearInput: () => void;
   /** lib/draft-store's holdStoredDraft. */
-  holdStoredDraft: (key: string) => () => void;
+  holdStoredDraft: (key: string, options?: { submitted?: boolean }) => () => void;
 }
 
 /**
@@ -49,7 +49,7 @@ export async function runLockedBuiltinCommand(msg: string, composer: BuiltinComm
   setBuiltinCommandPending(true);
   // The command stays in the composer while it runs, but it was already
   // issued: a reload meanwhile must not bring it back to be run again.
-  const releaseStoredDraft = draftKeyRef.current ? holdStoredDraft(draftKeyRef.current) : null;
+  const releaseStoredDraft = draftKeyRef.current ? holdStoredDraft(draftKeyRef.current, { submitted: true }) : null;
   try {
     const result = await onBuiltinCommand(msg);
     if (!result.handled) return false;

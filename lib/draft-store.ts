@@ -22,6 +22,39 @@ export interface ChatDraft {
 }
 
 const drafts = new Map<string, ChatDraft>();
+/** Content presence is cached so a sidebar snapshot never copies images or scans text. */
+const draftKeys = new Set<string>();
+const draftListeners = new Map<string, Set<() => void>>();
+const submittedDraftHolds = new Map<string, number>();
+
+/** Memory-only snapshot; subscribing restores saved text after hydration. */
+export function hasChatDraft(key: string): boolean {
+  return draftKeys.has(key) && !submittedDraftHolds.has(key);
+}
+
+function notifyDraftPresence(key: string, previous: boolean): void {
+  if (hasChatDraft(key) === previous) return;
+  for (const listener of [...(draftListeners.get(key) ?? [])]) listener();
+}
+
+function updateDraftPresence(key: string, draft?: ChatDraft): void {
+  const previous = hasChatDraft(key);
+  if (draft && (draft.value.trim() || draft.images.length || draft.references?.length)) draftKeys.add(key);
+  else draftKeys.delete(key);
+  notifyDraftPresence(key, previous);
+}
+
+export function subscribeChatDraft(key: string, listener: () => void): () => void {
+  let listeners = draftListeners.get(key);
+  if (!listeners) draftListeners.set(key, listeners = new Set());
+  listeners.add(listener);
+  // Read only this row's stored text, once, outside React's render phase.
+  readStoredDraft(key);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) draftListeners.delete(key);
+  };
+}
 
 const PARKED_NEW_SESSION_PREFIX = "parked-new:";
 /** AppShell's fresh composer key: `new:<draftId>:<cwd>`. */
@@ -107,6 +140,7 @@ function readStoredDraft(key: string): ChatDraft | null {
     if (typeof text !== "string" || !text || text.length > MAX_STORED_DRAFT_LENGTH) return null;
     const draft: ChatDraft = { value: text, images: [] };
     drafts.set(key, draft);
+    updateDraftPresence(key, draft);
     return draft;
   } catch {
     return null;
@@ -216,15 +250,28 @@ function removeStoredDraft(key: string): void {
  * Keeps a key's draft out of storage, its stored copy removed at once, until
  * the returned release runs: for text whose meaning a reload would lose (a
  * history edit's target, a command already running). Memory keeps the draft,
- * and the release stores it again.
+ * and the release stores it again. `submitted` also hides its sidebar marker
+ * while an already-issued command remains in the editor; history edits keep it.
  */
-export function holdStoredDraft(key: string): () => void {
+export function holdStoredDraft(key: string, options?: { submitted?: boolean }): () => void {
   storeHolds.set(key, (storeHolds.get(key) ?? 0) + 1);
   removeStoredDraft(key);
+  if (options?.submitted) {
+    const previous = hasChatDraft(key);
+    submittedDraftHolds.set(key, (submittedDraftHolds.get(key) ?? 0) + 1);
+    notifyDraftPresence(key, previous);
+  }
   let released = false;
   return () => {
     if (released) return;
     released = true;
+    if (options?.submitted) {
+      const previous = hasChatDraft(key);
+      const submittedHolds = (submittedDraftHolds.get(key) ?? 1) - 1;
+      if (submittedHolds > 0) submittedDraftHolds.set(key, submittedHolds);
+      else submittedDraftHolds.delete(key);
+      notifyDraftPresence(key, previous);
+    }
     const holds = (storeHolds.get(key) ?? 1) - 1;
     if (holds > 0) {
       storeHolds.set(key, holds);
@@ -276,12 +323,14 @@ export function setDraft(key: string, draft: ChatDraft): void {
   drafts.set(key, cloneDraft(draft));
   if (!draft.value) removeStoredDraft(key);
   else if (previous?.value !== draft.value) scheduleStoredDraft(key);
+  updateDraftPresence(key, draft);
 }
 
 export function clearDraft(key: string): void {
   if (storedDraftKey(key) === key) seededKeys.add(key);
   drafts.delete(key);
   removeStoredDraft(key);
+  updateDraftPresence(key);
 }
 
 export function mergeRestoredSubmissionText(submitted: string, current: string): string {

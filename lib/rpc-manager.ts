@@ -519,6 +519,7 @@ export function getRpcSessionInfos(options: { includeTransient?: boolean } = {})
       id: header?.id ?? session.sessionId,
       cwd: header?.cwd ?? session.cwd,
       name: manager.getSessionName(),
+      ...(session.inner.model ? { model: { provider: session.inner.model.provider, modelId: session.inner.model.id } } : {}),
       created,
       modified: new Date(lastActivityMs).toISOString(),
       messageCount: messages.length,

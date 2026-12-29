@@ -285,6 +285,8 @@ export interface SessionInfo {
   id: string;
   cwd: string;
   name?: string;
+  /** Selected provider/model on the active branch (live runtime while loaded). */
+  model?: { provider: string; modelId: string };
   created: string;
   modified: string;
   messageCount: number;

@@ -334,6 +334,34 @@ a.session-tree-main {
   white-space: nowrap;
 }
 
+/* Keep the model after the name, with room for both in a narrow sidebar. */
+.session-tree-heading {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.session-tree-heading ~ .session-tree-branch {
+  flex-shrink: 1;
+}
+
+.session-tree-heading > .session-tree-title {
+  flex: 0 1 auto;
+}
+
+.session-tree-model {
+  flex: 0 0 auto;
+  max-width: 55%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
 /* A persistent, labelled mark in the row's reserved left gutter. The same
    padding stays on unmarked rows, so toggling never shifts their titles. */
 .session-tree-bookmark {
@@ -410,6 +438,15 @@ a.session-tree-main {
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Draft presence has its own slot, so activity and hover actions never hide it. */
+.session-tree-draft {
+  display: flex;
+  flex: none;
+  align-items: center;
+  color: var(--text-muted);
+  cursor: default;
 }
 
 /* Inline in the chip's text, so the ellipsis still cuts the name (the

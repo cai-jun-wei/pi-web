@@ -25,6 +25,7 @@ export interface ScannedSessionInfo {
 	id: string;
 	cwd: string;
 	name?: string;
+	model?: ListedModel;
 	created: Date;
 	modified: Date;
 	messageCount: number;
@@ -32,6 +33,15 @@ export interface ScannedSessionInfo {
 	parentSessionPath?: string;
 	/** True when only header/stat metadata was available for this listing. */
 	detailsPending?: boolean;
+}
+
+type ListedModel = { provider: string; modelId: string };
+
+/** Selection and response stay separate: a gateway's response never overrides a selection. */
+interface ModelState {
+	selected?: ListedModel;
+	response?: ListedModel;
+	leafId?: string;
 }
 
 interface Fingerprint {
@@ -60,6 +70,7 @@ interface ResumePoint {
 	/** False while no user message had text: the row shows "(no messages)". */
 	hasFirstMessage: boolean;
 	lastActivityTime?: number;
+	modelState: ModelState;
 }
 
 interface IndexEntry {
@@ -72,7 +83,7 @@ type RawEntry = Record<string, unknown>;
 
 // Bump on any change to what foldEntry() counts: a resumed scan adds to totals
 // counted under the rules its prefix was scanned with.
-const INDEX_FORMAT_VERSION = 1;
+const INDEX_FORMAT_VERSION = 2;
 /** A trailing throttle: a run's rescans rewrite the index once per window. */
 const INDEX_PERSIST_DELAY_MS = 5_000;
 const RESUME_SAMPLE_BYTES = 512;
@@ -80,6 +91,7 @@ const NEWLINE = Buffer.from("\n");
 
 declare global {
 	var __piWebScanIndex: Map<string, IndexEntry> | undefined;
+	var __piWebScanIndexVersion: number | undefined;
 	var __piWebScanIndexLoaded: boolean | undefined;
 	var __piWebScanIndexSave: PendingIndexSave | undefined;
 }
@@ -284,6 +296,48 @@ function foldEntry(totals: ScanTotals, entry: RawEntry): void {
 	totals.firstMessage = extractTextContent(message);
 }
 
+function listedModel(provider: unknown, modelId: unknown): ListedModel | undefined {
+	return typeof provider === "string" && provider && typeof modelId === "string" && modelId
+		? { provider, modelId }
+		: undefined;
+}
+
+function validListedModel(value: unknown): value is ListedModel {
+	return isRecord(value) && listedModel(value.provider, value.modelId) !== undefined;
+}
+
+/** Track branch settings without retaining messages or their content in the scan index. */
+function foldModel(
+	state: ModelState,
+	entry: RawEntry,
+	byId: Map<string, ModelState>,
+	resumed: boolean,
+): ModelState | null {
+	let parent = state;
+	if (typeof entry.id === "string" && "parentId" in entry) {
+		if (entry.parentId === null) parent = {};
+		else if (typeof entry.parentId === "string" && entry.parentId !== state.leafId) {
+			const known = byId.get(entry.parentId);
+			// A move into the cached prefix needs its ancestry: scan once from the start.
+			if (!known && resumed) return null;
+			parent = known ?? {};
+		}
+	}
+	const next = { ...parent };
+	if (entry.type === "model_change") {
+		const selected = listedModel(entry.provider, entry.modelId);
+		if (selected) next.selected = selected;
+	} else if (entry.type === "message" && isRecord(entry.message) && entry.message.role === "assistant") {
+		const response = listedModel(entry.message.provider, entry.message.model);
+		if (response) next.response = response;
+	}
+	if (typeof entry.id === "string") {
+		next.leafId = entry.id;
+		byId.set(entry.id, next);
+	}
+	return next;
+}
+
 function sampleCheck(head: Buffer, tail: Buffer): string {
 	return createHash("sha1").update(head).update(tail).digest("base64");
 }
@@ -404,6 +458,9 @@ async function scanSessionFile(
 		let start = 0;
 		let sample: Buffer = Buffer.alloc(0);
 		const totals: ScanTotals = { messageCount: 0, firstMessage: "" };
+		let modelState: ModelState = {};
+		const modelsById = new Map<string, ModelState>();
+		let needsModelAncestry = false;
 		if (previous?.resume && resumed) {
 			const { info, resume } = previous;
 			start = resume.offset;
@@ -421,6 +478,7 @@ async function scanSessionFile(
 			totals.messageCount = info.messageCount;
 			totals.firstMessage = resume.hasFirstMessage ? info.firstMessage : "";
 			totals.lastActivityTime = resume.lastActivityTime;
+			modelState = resume.modelState;
 		}
 
 		let restCounted = false;
@@ -437,15 +495,25 @@ async function scanSessionFile(
 					headerEnd = firstLine ? end : 0;
 					continue;
 				}
+				const nextModel = foldModel(modelState, entry, modelsById, Boolean(resumed));
+				if (!nextModel) {
+					needsModelAncestry = true;
+					return false;
+				}
+				modelState = nextModel;
 				foldEntry(totals, entry);
 			}
 			return true;
 		};
 
 		const scan = await readLines(filePath, start, sample, parseLines);
+		if (needsModelAncestry) return await scanSessionFile(filePath);
 		// The unterminated rest counts for this listing, as it did when the scan
 		// read lines with readline; a resume point is kept only when it changed nothing.
-		if (!scan || (scan.rest.length > 0 && !parseLines(scan.rest, null))) return null;
+		if (!scan) return null;
+		if (scan.rest.length > 0 && !parseLines(scan.rest, null)) {
+			return needsModelAncestry ? await scanSessionFile(filePath) : null;
+		}
 		if (!header) return null;
 		const { id, cwd, created, parentSessionPath, time, head } = header;
 
@@ -462,6 +530,7 @@ async function scanSessionFile(
 				id,
 				cwd,
 				name: totals.name,
+				...((modelState.selected ?? modelState.response) ? { model: modelState.selected ?? modelState.response } : {}),
 				parentSessionPath,
 				created,
 				modified,
@@ -476,6 +545,7 @@ async function scanSessionFile(
 					headerEnd,
 					check: sampleCheck(head, scan.sample),
 					hasFirstMessage: totals.firstMessage !== "",
+					modelState,
 					...(totals.lastActivityTime !== undefined ? { lastActivityTime: totals.lastActivityTime } : {}),
 				}
 				: undefined,
@@ -532,6 +602,13 @@ async function runPool<T>(items: T[], worker: (item: T) => Promise<void>) {
 }
 
 function getIndex(): Map<string, IndexEntry> {
+	if (globalThis.__piWebScanIndexVersion !== INDEX_FORMAT_VERSION) {
+		globalThis.__piWebScanIndex = undefined;
+		globalThis.__piWebScanIndexLoaded = false;
+		if (globalThis.__piWebScanIndexSave) clearTimeout(globalThis.__piWebScanIndexSave.timer);
+		globalThis.__piWebScanIndexSave = undefined;
+		globalThis.__piWebScanIndexVersion = INDEX_FORMAT_VERSION;
+	}
 	if (!globalThis.__piWebScanIndex) globalThis.__piWebScanIndex = new Map();
 	return globalThis.__piWebScanIndex;
 }
@@ -543,7 +620,11 @@ function indexFilePath(agentDir = getAgentDir()): string {
 /** A persisted resume point, or undefined when it is missing or malformed (the entry stays). */
 function readResumePoint(value: unknown): ResumePoint | undefined {
 	if (!isRecord(value)) return undefined;
-	const { ino, offset, headerEnd, check, hasFirstMessage, lastActivityTime } = value;
+	const { ino, offset, headerEnd, check, hasFirstMessage, lastActivityTime, modelState } = value;
+	if (!isRecord(modelState)
+		|| (modelState.leafId !== undefined && typeof modelState.leafId !== "string")
+		|| (modelState.selected !== undefined && !validListedModel(modelState.selected))
+		|| (modelState.response !== undefined && !validListedModel(modelState.response))) return undefined;
 	if (
 		typeof ino !== "number" || !Number.isFinite(ino) || ino <= 0 ||
 		typeof headerEnd !== "number" || !Number.isSafeInteger(headerEnd) || headerEnd <= 0 ||
@@ -558,11 +639,13 @@ function readResumePoint(value: unknown): ResumePoint | undefined {
 		headerEnd,
 		check,
 		hasFirstMessage,
+		modelState: modelState as ModelState,
 		...(lastActivityTime !== undefined ? { lastActivityTime } : {}),
 	};
 }
 
 function loadPersistedIndex(): void {
+	const index = getIndex();
 	if (globalThis.__piWebScanIndexLoaded) return;
 	globalThis.__piWebScanIndexLoaded = true;
 	const path = indexFilePath();
@@ -570,7 +653,6 @@ function loadPersistedIndex(): void {
 	try {
 		const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
 		if (!isRecord(parsed) || parsed.version !== INDEX_FORMAT_VERSION || !isRecord(parsed.entries)) return;
-		const index = getIndex();
 		for (const [pathKey, entry] of Object.entries(parsed.entries)) {
 			if (!isRecord(entry) || !isRecord(entry.fp) || !isRecord(entry.info)) continue;
 			const { fp, info } = entry;
@@ -582,6 +664,7 @@ function loadPersistedIndex(): void {
 				typeof info.cwd !== "string" ||
 				typeof info.firstMessage !== "string" ||
 				(info.name !== undefined && typeof info.name !== "string") ||
+				(info.model !== undefined && !validListedModel(info.model)) ||
 				(info.parentSessionPath !== undefined && typeof info.parentSessionPath !== "string") ||
 				typeof info.messageCount !== "number" || !Number.isSafeInteger(info.messageCount) || info.messageCount < 0 ||
 				typeof info.created !== "string" || typeof info.modified !== "string"
@@ -596,6 +679,7 @@ function loadPersistedIndex(): void {
 					id: info.id,
 					cwd: info.cwd,
 					name: info.name,
+					...(validListedModel(info.model) ? { model: info.model } : {}),
 					parentSessionPath: info.parentSessionPath,
 					firstMessage: info.firstMessage,
 					messageCount: info.messageCount,

@@ -41,7 +41,10 @@ Coverage:
   narrow panes. Run `node e2e/file-preview-appearance.mjs` for the isolated browser
   fixture, with `PLAYWRIGHT_CHANNEL=msedge` when using installed Edge. It also
   checks toolbar Copy all for raw text, large files, virtualized tables, drafts
-  and DOCX, plus clipboard refusal without a false success indicator.
+  and DOCX, plus clipboard refusal without a false success indicator. Native
+  open/reveal uses mocked APIs to check DOCX actions, keyboard activation,
+  narrow desktop/phone menus, duplicate-click guards, unsaved drafts,
+  missing associations and remote availability.
 - Chat width and font size persist, existing drafts resize, and short settings
   panels keep every language option reachable on desktop and mobile.
 - Interface/chat and monospace font lists and weights apply live, survive
@@ -92,6 +95,12 @@ Coverage:
   shown names once with A–Z, appends later additions, and saves only the changed array order
   while preserving rename tracking (`model-order.mjs`, desktop and phone widths,
   mocked config routes).
+- Session rows show an independent pencil for unsent text, images or references
+  (`session-draft-indicator.mjs`, standalone: `node e2e/session-draft-indicator.mjs`).
+  The production composer and sidebar cover typing, switching, sending, failed-send
+  restoration, executing/refused commands and stored text after reload, at 1280 and
+  375px. Markers coexist with bookmarks and activity in every row view and stay
+  inside a 180px sidebar in light and dark themes. No server or model is needed.
 - `/compact` leaves the composer focused and accepts the next draft while its
   POST is pending, on desktop and phone widths. The compaction response is mocked;
   no model is called (`composer-focus.mjs`).

@@ -96,6 +96,21 @@ export function readModelsConfig(
   return parsed;
 }
 
+/** Sidebar labels need only saved display names, not credentials or a model runtime. */
+export function readConfiguredProviderNames(modelsPath?: string): Record<string, string> {
+  try {
+    const { providers } = readModelsConfig(modelsPath);
+    if (!isRecord(providers)) return {};
+    return Object.fromEntries(Object.entries(providers).flatMap(([id, provider]) => {
+      const name = isRecord(provider) && typeof provider.name === "string" ? provider.name.trim() : "";
+      return name ? [[id, name]] : [];
+    }));
+  } catch {
+    // A missing or broken model config must not prevent opening saved chats.
+    return {};
+  }
+}
+
 export function writeModelsConfig(
   data: Record<string, unknown>,
   modelsPath = getModelsConfigPath(),

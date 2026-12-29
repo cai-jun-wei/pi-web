@@ -55,6 +55,7 @@ export function useSessionCatalog({ refreshKey, noteUiRevision, onSessionsLoaded
   const detailsAtOnceRef = useRef(detailsAtOnce);
   detailsAtOnceRef.current = detailsAtOnce;
   const [allSessions, setAllSessions] = useState<SessionInfo[]>([]);
+  const [providerNames, setProviderNames] = useState<Record<string, string>>({});
   // Tracked in a ref only: the version is compared against the polled value to
   // decide whether the list needs reloading, and no render reads it.
   const sessionListVersionRef = useRef<number | null>(null);
@@ -108,6 +109,7 @@ export function useSessionCatalog({ refreshKey, noteUiRevision, onSessionsLoaded
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json() as {
         sessions: SessionInfo[];
+        providerNames?: Record<string, string>;
         sessionListVersion: number;
         runningSessionIds?: string[];
         awaitingInputSessionIds?: string[];
@@ -117,6 +119,7 @@ export function useSessionCatalog({ refreshKey, noteUiRevision, onSessionsLoaded
       sessionListVersionRef.current = data.sessionListVersion;
       setAllSessions(data.sessions);
       keepListedSessions(data.sessions);
+      setProviderNames(data.providerNames ?? {});
       alongside?.();
       // A summary row whose file changed since the last scan is the only one
       // without its details; the others were checked against their file's stat.
@@ -302,7 +305,7 @@ export function useSessionCatalog({ refreshKey, noteUiRevision, onSessionsLoaded
   }, [loadSessions, noteUiRevision]);
 
   return {
-    allSessions, setAllSessions, loading, sessionDetailsLoaded, detailsSettled, error,
+    allSessions, setAllSessions, providerNames, loading, sessionDetailsLoaded, detailsSettled, error,
     runningSessionIds, awaitingInputSessionIds, subagentsActiveSessionIds,
     loadSessions,
     /** When the running sets were last observed, on this page's clock (see the sidebar's markers). */

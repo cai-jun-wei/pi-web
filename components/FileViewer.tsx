@@ -49,6 +49,8 @@ import { MarkdownContentsButton } from "./MarkdownContentsButton";
 import { copyText } from "@/lib/clipboard";
 import { readFileTextForCopy } from "@/lib/file-copy";
 import { FileCopyButton } from "./FileCopyButton";
+import { FileActionNotice, FileOpenActions } from "./FileOpenActions";
+import { useLocalFileActions } from "@/hooks/useLocalFileActions";
 import {
   endFileDraft,
   getFileDraft,
@@ -727,21 +729,26 @@ const MemoizedDiffView = memo(DiffView);
 
 function FilePreviewToolbar({ filePath, cwd, sourceSessionId, watching, metadata, copyButton }: Pick<Props, "filePath" | "cwd" | "sourceSessionId"> & { watching: boolean; metadata: string; copyButton?: ReactNode }) {
   const { t } = useI18n();
+  const actions = useLocalFileActions(filePath);
   return (
-    <div className="file-viewer-toolbar">
-      <span className="file-viewer-path" style={{ fontFamily: "var(--font-mono)" }} title={filePath}>
-        {getRelativeFilePath(filePath, cwd)}
-      </span>
-      <span className="file-viewer-meta" title={metadata}>{metadata}</span>
-      <span
-        title={watching ? t("i18n.liveSync") : t("i18n.notWatching")}
-        aria-label={watching ? t("i18n.liveSync") : t("i18n.notWatching")}
-        className="file-viewer-live-indicator"
-        style={{ background: watching ? "var(--success)" : "var(--border)" }}
-      />
-      {copyButton}
-      <DownloadLink filePath={filePath} sourceSessionId={sourceSessionId} />
-    </div>
+    <>
+      <div className="file-viewer-toolbar">
+        <span className="file-viewer-path" style={{ fontFamily: "var(--font-mono)" }} title={filePath}>
+          {getRelativeFilePath(filePath, cwd)}
+        </span>
+        <span className="file-viewer-meta" title={metadata}>{metadata}</span>
+        <span
+          title={watching ? t("i18n.liveSync") : t("i18n.notWatching")}
+          aria-label={watching ? t("i18n.liveSync") : t("i18n.notWatching")}
+          className="file-viewer-live-indicator"
+          style={{ background: watching ? "var(--success)" : "var(--border)" }}
+        />
+        <FileOpenActions key={`open:${filePath}`} actions={actions} />
+        {copyButton}
+        <DownloadLink filePath={filePath} sourceSessionId={sourceSessionId} />
+      </div>
+      <FileActionNotice message={actions.error} onDismiss={() => actions.setError(null)} />
+    </>
   );
 }
 
@@ -1064,49 +1071,8 @@ function TextFileViewer({
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [fileManagerPlatform, setFileManagerPlatform] = useState<string | null>(null);
-  const [revealing, setRevealing] = useState(false);
-  const [revealError, setRevealError] = useState<string | null>(null);
-  const revealPendingRef = useRef(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch("/api/open-in-explorer", { signal: controller.signal })
-      .then((res) => res.ok ? res.json() as Promise<{ supported: boolean; platform: string }> : null)
-      .then((availability) => {
-        if (!controller.signal.aborted && availability?.supported) setFileManagerPlatform(availability.platform);
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, []);
-
-  const revealLabel = t(fileManagerPlatform === "darwin"
-    ? "sidebar.showInFinder"
-    : fileManagerPlatform === "win32" ? "sidebar.showInExplorer" : "sidebar.showInFileManager");
-  const revealFile = async () => {
-    if (revealPendingRef.current) return;
-    revealPendingRef.current = true;
-    setRevealing(true);
-    setRevealError(null);
-    try {
-      const res = await fetch("/api/open-in-explorer", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reveal: filePath }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({})) as { error?: string };
-        const code = data.error ?? `HTTP ${res.status}`;
-        setRevealError(code === "remote" ? t("sidebar.openInExplorerRemoteOnly")
-          : code === "unsupported-platform" ? t("sidebar.openInExplorerUnsupported") : code);
-      }
-    } catch (failure) {
-      setRevealError(errorMessage(failure));
-    } finally {
-      revealPendingRef.current = false;
-      setRevealing(false);
-    }
-  };
+  const localActions = useLocalFileActions(filePath);
+  const { error: actionError, setError: setActionError } = localActions;
   const requestedInitialDisplayMode = resolveInitialFileDisplayMode(initialState, initialDisplayMode);
   const initialWrapLines = resolveInitialWrapLines(initialState, filePath);
   const initialScrollTop = initialState?.scrollTop ?? 0;
@@ -2033,44 +1999,25 @@ function TextFileViewer({
             )}
           </div>
 
-          {!isDeletedDiff && fileManagerPlatform && (
-            <button
-              type="button"
-              onClick={() => void revealFile()}
-              disabled={revealing}
-              aria-busy={revealing}
-              title={revealLabel}
-              aria-label={revealLabel}
-              className="file-viewer-icon-button"
-            >
-              <FolderOpenIcon size={14} />
-            </button>
-          )}
+          {!isDeletedDiff && <FileOpenActions key={`open:${filePath}`} actions={localActions} />}
           {(editing || (!isBinary && !isDeletedDiff)) && (
             <FileCopyButton
               key={filePath}
               readText={signal => {
-                setRevealError(null);
+                setActionError(null);
                 const currentDraft = getFileDraft(filePath);
                 if (currentDraft) return currentDraft.text;
                 if (data && !data.truncated) return data.content;
                 return readFileTextForCopy(getFileApiUrl(filePath, "read", sourceSessionId), signal);
               }}
-              onError={failure => setRevealError(t("files.copyFailed", { error: errorMessage(failure) }))}
+              onError={failure => setActionError(t("files.copyFailed", { error: errorMessage(failure) }))}
             />
           )}
           {!isDeletedDiff && <DownloadLink filePath={filePath} sourceSessionId={sourceSessionId} />}
         </div>
       </div>
 
-      {revealError && (
-        <div className="file-editor-notice" role="alert">
-          <span>{revealError}</span>
-          <button type="button" className="file-viewer-mode-button" onClick={() => setRevealError(null)}>
-            {t("i18n.close")}
-          </button>
-        </div>
-      )}
+      <FileActionNotice message={actionError} onDismiss={() => setActionError(null)} />
 
       {showLoadMore && data?.truncated && (
         <div
@@ -2206,17 +2153,17 @@ function TextFileViewer({
           // Decoded bytes are noise; opening a file never downloads it on its own (#1401).
           <div className="file-viewer-message" style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, padding: 24, color: "var(--text-muted)", textAlign: "center" }}>
             <span>{t("files.binaryNoPreview")}</span>
-            {fileManagerPlatform && (
+            {localActions.available && (
               <button
                 type="button"
-                onClick={() => void revealFile()}
-                disabled={revealing}
-                aria-busy={revealing}
+                onClick={() => void localActions.reveal()}
+                disabled={localActions.pending !== null}
+                aria-busy={localActions.pending === "reveal"}
                 className="file-viewer-mode-button"
                 style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 32, padding: "0 12px", border: "1px solid var(--border)", borderRadius: 6, background: "var(--bg-selected)", color: "var(--text)" }}
               >
                 <FolderOpenIcon size={14} />
-                {revealLabel}
+                {localActions.revealLabel}
               </button>
             )}
             <a

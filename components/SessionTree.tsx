@@ -37,6 +37,7 @@ import { isPlainActivation, sessionDeepLink } from "@/lib/session-links";
 import { SESSION_DRAG_MIME, sessionDragData } from "@/lib/session-drag";
 import { formatRelativeTime, formatShortRelativeTime } from "@/lib/i18n/format";
 import { useGroupDrag, type GroupDragHandlers } from "@/hooks/useGroupDrag";
+import { useHasChatDraft } from "@/hooks/useHasChatDraft";
 import { useI18n } from "@/hooks/useI18n";
 import { useScrollbarVisibility } from "@/hooks/useScrollbarVisibility";
 import type { SidebarMenuAnchor } from "./SidebarMenu";
@@ -47,6 +48,7 @@ import {
   ChevronIcon,
   FolderPlusIcon,
   MoreIcon,
+  PencilIcon,
   PinIcon,
   PlusIcon,
   RestoreIcon,
@@ -103,6 +105,7 @@ export interface SessionTreeReveal {
 
 export interface SessionTreeProps {
   rows: SidebarRow[];
+  providerNames?: Readonly<Record<string, string>>;
   layout: SidebarLayout;
   /** Shown above the footer rows when there are no session/group rows; null = none. */
   emptyLabel: string | null;
@@ -205,6 +208,7 @@ function anchorOf(button: HTMLElement): SidebarMenuAnchor {
 export function SessionTree(props: SessionTreeProps): ReactNode {
   const {
     rows,
+    providerNames,
     layout,
     emptyLabel,
     loading,
@@ -468,10 +472,15 @@ export function SessionTree(props: SessionTreeProps): ReactNode {
               const height = offsets[index + 1] - top;
               const menuOpen = row.key === activeMenuRowKey;
               if (row.kind === "session") {
+                const provider = row.family.root.model?.provider;
+                const providerName = provider && providerNames && Object.hasOwn(providerNames, provider)
+                  ? providerNames[provider]
+                  : provider;
                 return (
                   <SessionRowView
                     key={row.key}
                     row={row}
+                    providerName={providerName}
                     layout={layout}
                     top={top}
                     height={height}
@@ -556,6 +565,7 @@ function startSessionDrag(event: ReactDragEvent<HTMLElement>, root: SessionInfo)
 
 const SessionRowView = memo(function SessionRowView({
   row,
+  providerName,
   layout,
   top,
   height,
@@ -566,6 +576,7 @@ const SessionRowView = memo(function SessionRowView({
   handlers,
 }: {
   row: SessionRow;
+  providerName: string | undefined;
   layout: SidebarLayout;
   top: number;
   height: number;
@@ -646,7 +657,8 @@ const SessionRowView = memo(function SessionRowView({
   const projectPart = context === "pinned" || context === "recent" ? `${row.project.name} · ` : "";
   const bookmarkColor = bookmarkColorOf(status.bookmarkColor);
   const bookmarkDescription = status.bookmarked ? bookmarkLabel(t, bookmarkColor) : null;
-  const tooltip = `${title}\n${projectPart}${details} · ${formatRelativeTime(root.modified, locale, nowDate)}${branch ? ` · ⑂ ${branch}` : ""}${bookmarkDescription ? `\n${bookmarkDescription}` : ""}`;
+  const modelLabel = root.model ? `${providerName || root.model.provider} / ${root.model.modelId}` : null;
+  const tooltip = `${title}${modelLabel ? ` · ${modelLabel}` : ""}\n${projectPart}${details} · ${formatRelativeTime(root.modified, locale, nowDate)}${branch ? ` · ⑂ ${branch}` : ""}${bookmarkDescription ? `\n${bookmarkDescription}` : ""}`;
 
   // The right column says the one thing worth knowing: awaiting input, else
   // running, else unread, else when (a pinned or recent row names its project
@@ -682,18 +694,26 @@ const SessionRowView = memo(function SessionRowView({
   // family, which would come straight back.
   const quickAction = layout === "desktop" && (context === "archive" || !status.running);
 
+  const titleContent = forkTitle ? (
+    <span className="session-tree-title has-fork-suffix">
+      {/* dir on the base, not the flex row: an RTL title must not move the suffix. */}
+      <span className="session-tree-title-base" dir="auto">{forkTitle.base}</span>
+      <span className="session-tree-title-suffix">{forkTitle.suffix}</span>
+    </span>
+  ) : (
+    <span className="session-tree-title" dir="auto">{title}</span>
+  );
+
   const mainContent = (
     <>
       {bookmarkDescription && <BookmarkIcon filled size={12} className={`session-tree-bookmark bookmark-color-${bookmarkColor}`} label={bookmarkDescription} />}
-      {forkTitle ? (
-        <span className="session-tree-title has-fork-suffix">
-          {/* dir on the base, not the flex row: an RTL title must not move the suffix. */}
-          <span className="session-tree-title-base" dir="auto">{forkTitle.base}</span>
-          <span className="session-tree-title-suffix">{forkTitle.suffix}</span>
+      {modelLabel ? (
+        <span className="session-tree-heading">
+          {titleContent}
+          <span className="session-tree-model" dir="ltr" title={modelLabel}> · {modelLabel}</span>
         </span>
-      ) : (
-        <span className="session-tree-title" dir="auto">{title}</span>
-      )}
+      ) : titleContent}
+      <SessionDraftIndicator sessionId={root.id} />
       {branch && (
         <span className="session-tree-branch">
           <BranchIcon size={10} className="session-tree-branch-icon" />
@@ -794,6 +814,19 @@ const SessionRowView = memo(function SessionRowView({
     </div>
   );
 });
+
+/** Its own subscription keeps typing out of the tree and the row's render. */
+function SessionDraftIndicator({ sessionId }: { sessionId: string }) {
+  const hasDraft = useHasChatDraft(sessionId);
+  const { t } = useI18n();
+  if (!hasDraft) return null;
+  const label = t("sidebar.unsentDraft");
+  return (
+    <span className="session-tree-draft" title={label}>
+      <PencilIcon size={12} label={label} />
+    </span>
+  );
+}
 
 function RenameInput({
   initialValue,

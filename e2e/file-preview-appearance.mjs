@@ -20,7 +20,7 @@ const { IMAGE_EXT_TO_MIME, AUDIO_EXT_TO_MIME, VIDEO_EXT_TO_MIME } = await jiti.i
 const csv = "Name,内容\n" + Array.from({ length: 10_000 }, (_, i) => `row ${i + 1},第 ${i + 1} 条数据`).join("\n");
 const largeChunks = ["first chunk 第一段\n", "middle chunk 中间\n", "last chunk 最后一段\n"];
 const docx = wrapDocxPreviewHtml("<h1>Document heading</h1><table><tr><td>Table cell</td></tr></table>" + "<p>Document body 文档正文</p>".repeat(100), "report.docx");
-const css = (await readFile(path.join(root, "app/globals.css"), "utf8")).replace(/^@import[^;]+;/gm, "");
+const css = (await Promise.all(["app/globals.css", "app/sidebar-menu.css"].map(file => readFile(path.join(root, file), "utf8")))).join("\n").replace(/^@import[^;]+;/gm, "");
 let browser;
 try {
   const loader = path.join(scratch, "typescript-loader.cjs");
@@ -63,11 +63,23 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 800 } });
     const errors = [];
     const sourceContents = new Map();
+    const nativeCalls = [];
+    let localAvailable = true;
+    let nativeFailure = null;
+    let holdNative = false;
+    let releaseNative;
     page.on("pageerror", error => errors.push(error.message));
     await page.route("**/*", async route => {
       const url = new URL(route.request().url());
       if (url.pathname === "/bundle.js") return route.fulfill({ contentType: "text/javascript", body: bundle });
       if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: `<style>${css}\n* { box-sizing: border-box; } :root { --font-mono: Consolas, monospace; } body { margin: 0; }</style><div id="fixture"></div><script src="/bundle.js"></script>` });
+      if (url.pathname === "/api/open-in-explorer" || url.pathname === "/api/open-file") {
+        if (route.request().method() === "GET") return route.fulfill({ json: { supported: localAvailable, platform: "win32" } });
+        nativeCalls.push({ url: url.pathname, body: route.request().postDataJSON() });
+        const failure = nativeFailure;
+        if (holdNative) await new Promise(resolve => { releaseNative = resolve; });
+        return route.fulfill({ status: failure ? 500 : 200, json: failure ? { error: failure } : { opened: true } });
+      }
       if (url.pathname === "/api/git/diff") return route.fulfill({ json: url.searchParams.get("path")?.endsWith(".diff")
         ? { supported: true, patch: "--- a/sample.diff\n+++ b/sample.diff\n@@ -1 +1 @@\n-old content\n+new content\n" }
         : { supported: false } });
@@ -108,6 +120,20 @@ try {
       await page.evaluate(({ filePath, mode }) => window.showFile(filePath, mode), { filePath, mode });
       await page.locator(`.file-viewer-path[title="${filePath}"]`).waitFor();
     };
+    const nativeTarget = async name => {
+      await page.locator(".file-open-actions").waitFor();
+      if (await page.locator(".file-open-more").isVisible()) {
+        await page.getByRole("button", { name: "More actions", exact: true }).click();
+        return page.getByRole("menuitem", { name, exact: true });
+      }
+      return page.getByRole("button", { name, exact: true });
+    };
+    const activateNative = async name => {
+      const target = await nativeTarget(name);
+      await target.focus();
+      await target.press("Enter");
+    };
+    console.log(`Checking file previews at ${width}px`);
     for (const ext of ["txt", "log", "js", "ts", "tsx", "py", "json", "yaml", "xml", "ini", "sql", "csv", "tsv", "html", "md"]) {
       await show(ext);
       await page.locator(".file-source-line-content").first().waitFor();
@@ -122,6 +148,16 @@ try {
     await page.getByRole("button", { name: "Copy all", exact: true }).click();
     await page.getByRole("button", { name: "Copied", exact: true }).waitFor();
     assert.equal(await page.evaluate(() => window.lastCopied), "Unsaved draft 草稿\nsecond line", "editing copies the current unsaved draft");
+    console.log(`Checking draft/native actions at ${width}px`);
+    const beforeDraftOpen = nativeCalls.length;
+    page.once("dialog", dialog => dialog.dismiss());
+    await activateNative("Open file in default app");
+    assert.equal(nativeCalls.length, beforeDraftOpen, "cancelling keeps the draft without opening the disk version");
+    page.once("dialog", dialog => dialog.accept());
+    const draftOpenResponse = page.waitForResponse(response => response.url().endsWith("/api/open-file"));
+    await activateNative("Open file in default app");
+    await draftOpenResponse;
+    assert.equal(await page.locator(".file-text-editor").inputValue(), "Unsaved draft 草稿\nsecond line", "opening externally never saves or discards the draft");
     await show("large");
     await page.getByRole("button", { name: "Copy all", exact: true }).click();
     await page.getByRole("button", { name: "Copied", exact: true }).waitFor();
@@ -174,7 +210,49 @@ try {
     await page.evaluate(() => window.setPreviewSize(24));
     assert.equal(await htmlFrame.locator("body").evaluate(el => getComputedStyle(el).fontSize), "22px", "HTML keeps its source document's typography");
     assert.equal(await page.locator("iframe").getAttribute("sandbox"), HTML_PREVIEW_SANDBOX);
+    console.log(`Checking DOCX native actions at ${width}px`);
+    // DOCX uses the same native actions as text, including narrow-pane menus.
+    await show("docx", "preview");
+    for (const [name, url, key] of [["Open containing folder", "/api/open-in-explorer", "reveal"], ["Open file in default app", "/api/open-file", "path"]]) {
+      const response = page.waitForResponse(response => new URL(response.url()).pathname === url && response.request().method() === "POST");
+      await activateNative(name);
+      await response;
+      assert.deepEqual(nativeCalls.at(-1), { url, body: { [key]: `/fixtures/${"long-folder/".repeat(8)}sample.docx` } });
+    }
+    if (width === 1280) {
+      await page.locator("#fixture").evaluate(el => { el.style.width = "360px"; });
+      assert.equal(await page.locator(".file-open-more").isVisible(), true, "a narrow desktop pane folds its actions too");
+      const response = page.waitForResponse(response => response.url().endsWith("/api/open-file"));
+      await activateNative("Open file in default app");
+      await response;
+      await page.locator("#fixture").evaluate(el => { el.style.width = ""; });
+    }
+    nativeFailure = "no-associated-application";
+    await activateNative("Open file in default app");
+    await page.getByRole("alert").filter({ hasText: "No default application" }).waitFor();
+    await page.getByRole("alert").getByRole("button", { name: "Close", exact: true }).click();
+    nativeFailure = null;
+    holdNative = true;
+    const countBeforePending = nativeCalls.length;
+    const pendingResponse = page.waitForResponse(response => response.url().endsWith("/api/open-file"));
+    const pendingRequest = page.waitForRequest(request => request.url().endsWith("/api/open-file"));
+    await page.locator(".file-open-direct button").last().evaluate(el => { el.click(); el.click(); });
+    await pendingRequest;
+    assert.equal(nativeCalls.length, countBeforePending + 1, "rapid activation launches once");
+    assert.equal(await page.locator(".file-open-direct button").first().isDisabled(), true);
+    assert.equal(await page.locator(".file-open-more").isDisabled(), true);
+    holdNative = false;
+    releaseNative();
+    await pendingResponse;
+    await page.waitForFunction(() => !document.querySelector(".file-open-more").disabled);
     await show("bin");
+    if (await page.locator(".file-open-more").isVisible()) {
+      await page.getByRole("button", { name: "More actions", exact: true }).click();
+      assert.equal(await page.getByRole("menuitem", { name: "Open file in default app", exact: true }).count(), 0, "unsupported types still have reveal but no external open");
+      await page.keyboard.press("Escape");
+    } else {
+      assert.equal(await page.getByRole("button", { name: "Open file in default app", exact: true }).count(), 0);
+    }
     const binaryNotice = page.locator(".file-viewer-message");
     await binaryNotice.waitFor();
     assert.equal(await binaryNotice.evaluate(el => getComputedStyle(el).fontSize), "24px", "binary status follows reading size");
@@ -213,8 +291,15 @@ try {
       if (ext === "docx") assert.equal(await page.locator("iframe").getAttribute("sandbox"), "allow-same-origin");
     }
     assert.equal(new Set(heights).size, 1, "media and document toolbars have a common height");
+    localAvailable = false;
+    for (const ext of ["txt", "docx"]) {
+      const availability = page.waitForResponse(response => response.url().endsWith("/api/open-in-explorer") && response.request().method() === "GET");
+      await show(ext);
+      await availability;
+      assert.equal(await page.locator(".file-open-actions").count(), 0, "remote browsers retain preview/download without local actions");
+    }
     assert.deepEqual(errors, []);
-    console.log(`PASS: source formats, copy-all/drafts/chunks/refusal, CSV/TSV scaling and virtualization, metadata, DOCX live typography/theme, media headers at ${width}px`);
+    console.log(`PASS: source formats, native open/reveal/menu/pending/drafts/refusal/remote, copy-all, tables, DOCX live typography/theme, media headers at ${width}px`);
     await page.close();
   }
 } finally {

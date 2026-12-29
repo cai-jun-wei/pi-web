@@ -2438,6 +2438,7 @@ pre, code {
 
 /* File viewer toolbar */
 .file-viewer-toolbar {
+  container: file-toolbar / inline-size;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3462,6 +3463,29 @@ pre, code {
   color: var(--text-muted);
   cursor: pointer;
   text-decoration: none;
+}
+
+.file-open-actions,
+.file-open-direct {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+}
+
+.file-open-more {
+  display: none;
+}
+
+/* A desktop file pane can be as narrow as a phone. */
+@container file-toolbar (max-width: 480px) {
+  .file-open-direct {
+    display: none;
+  }
+
+  .file-open-more {
+    display: inline-flex;
+  }
 }
 
 .file-viewer-icon-button:hover {

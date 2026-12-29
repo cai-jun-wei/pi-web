@@ -202,7 +202,10 @@ export function mergeSessionLists(
   const byId = new Map(supplementalSessions.map((session) => [session.id, session]));
   // A disk scan is authoritative once the JSONL exists. In particular, this
   // replaces a transient registry snapshot without briefly rendering two rows.
-  for (const session of persistedSessions) byId.set(session.id, session);
+  for (const session of persistedSessions) {
+    const liveModel = byId.get(session.id)?.model;
+    byId.set(session.id, liveModel ? { ...session, model: liveModel } : session);
+  }
   return [...byId.values()].sort((a, b) => b.modified.localeCompare(a.modified));
 }
 
@@ -271,6 +274,7 @@ function mapScannedSession(
     id: scanned.id,
     cwd: scanned.cwd,
     name: scanned.name,
+    ...(scanned.model ? { model: scanned.model } : {}),
     created: scanned.created.toISOString(),
     modified: scanned.modified.toISOString(),
     messageCount: scanned.messageCount,

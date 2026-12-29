@@ -114,6 +114,18 @@ function groupRow(extra = {}, projectExtra = {}) {
 
 const footer = [{ kind: "footer-open", key: "footer-open" }];
 
+test("server-rendered rows omit browser-local draft markers even when memory has a draft", async () => {
+  const { setDraft, clearDraft } = await jiti.import("@/lib/draft-store");
+  const root = session("server-draft");
+  setDraft(root.id, { value: "browser-local unsent text", images: [] });
+  try {
+    const html = render({ rows: [sessionRow(root)] });
+    assert.doesNotMatch(html, /session-tree-draft|browser-local unsent text/);
+  } finally {
+    clearDraft(root.id);
+  }
+});
+
 test("the pinned header toggles the section and shows activity dots only while collapsed", () => {
   const collapsed = rowMarkup(render({
     rows: [{ kind: "pinned-header", key: "pinned-header", count: 3, collapsed: true, running: 1, awaiting: 0, unread: 2 }],
@@ -264,6 +276,39 @@ test("a branch chip needs a linked worktree", () => {
   const html = render({ rows: [sessionRow(session("main", { branch: "main" }))] });
   assert.doesNotMatch(html, /session-tree-branch/);
   assert.doesNotMatch(html, /⑂/);
+});
+
+test("rows append their own provider and model in every list and keep names editable", () => {
+  const model = { provider: "gateway-a", modelId: "chosen-model" };
+  for (const layout of ["desktop", "mobile"]) {
+    for (const context of ["group", "pinned", "recent", "archive"]) {
+      const root = session("model", { name: "My session", model });
+      const row = sessionRow(root, { context });
+      const html = rowMarkup(render({ rows: [row], layout }), row.key);
+      assert.match(html, /session-tree-title" dir="auto">My session<\/span><span class="session-tree-model" dir="ltr" title="gateway-a \/ chosen-model"> · gateway-a \/ chosen-model<\/span>/);
+      assert.match(html, /title="My session · gateway-a \/ chosen-model\n/);
+      const rename = render({ rows: [row], layout, renamingRootId: root.id });
+      assert.match(rename, /value="My session"/);
+      assert.doesNotMatch(rename, /session-tree-model/);
+    }
+  }
+  assert.doesNotMatch(render({ rows: [sessionRow(session("unknown"))] }), /session-tree-model/);
+  const fork = session("fork-model", { name: "Plan · 3f9a", relation: { kind: "fork" }, model });
+  assert.match(render({ rows: [sessionRow(fork)] }), /session-tree-title-suffix"> · 3f9a<\/span><\/span><span class="session-tree-model"/);
+});
+
+test("a saved provider display name overrides the provider ID in the model suffix", () => {
+  const root = session("named-provider", { name: "My session", model: { provider: "gateway", modelId: "my-model" } });
+  const rows = [sessionRow(root)];
+  for (const name of ["旧渠道", "新渠道"]) {
+    const html = render({ rows, providerNames: { gateway: name } });
+    assert.ok(html.includes(`title="${name} / my-model"> · ${name} / my-model`));
+    assert.ok(html.includes(`title="My session · ${name} / my-model\n`));
+    assert.doesNotMatch(html, /gateway \/ my-model/);
+  }
+  assert.match(render({ rows, providerNames: {} }), / · gateway \/ my-model/);
+  const unknown = sessionRow({ ...root, model: { ...root.model, provider: "constructor" } });
+  assert.match(render({ rows: [unknown], providerNames: {} }), / · constructor \/ my-model/);
 });
 
 test("a fork's row keeps its name's suffix in view; other titles stay one span", () => {
