@@ -24,14 +24,7 @@ test("a message's labels sit above it, on its side, in the theme's accent", () =
   assert.match(render({ labels: ["answer"], align: "start" }), /justify-content:flex-start/);
 });
 
-test("the transcript puts a message's labels above it, and a turn's folded steps' labels above the fold", () => {
-  const renderMessage = chatWindow.slice(chatWindow.indexOf("const renderMessage = "), chatWindow.indexOf("const rendered: ReactNode[] = [];"));
-  assert.match(renderMessage, /<Fragment key=\{`\$\{keyPrefix\}-\$\{messageKey\}`\}>\{labelMark\}\{view\}\{noticeLines\}<\/Fragment>/);
-  assert.match(renderMessage, /\{labelMark\}\s*\{view\}\s*\{noticeLines\}\s*<\/div>/);
-  // A step inside Process details draws no mark of its own: a folded group would hide it.
-  const steps = chatWindow.slice(chatWindow.lastIndexOf("let processLabels: string[] = [];"), chatWindow.lastIndexOf("idx = endIdx;"));
-  assert.match(steps, /processLabels\.push\(\.\.\.\(messageLabels\?\.\[renderIdx\] \?\? \[\]\)\)/);
-  assert.match(steps, /withLabels: false/);
-  assert.match(steps, /key=\{`process-group-[\s\S]*?messageRefs\.current\[refIdx\] = el; \}\}\s*>\s*\{processLabelMark\}/);
+// Where the transcript puts them: components/TranscriptRows.test.mjs.
+test("both minimaps are given the labels", () => {
   assert.equal((chatWindow.match(/messageLabels=\{displayMessageLabels\}/g) ?? []).length, 2);
 });

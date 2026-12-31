@@ -34,9 +34,9 @@ export async function checkFileSourceLayout(page) {
           const content = lines.join("\n");
           const source = lightweight
             ? React.createElement("div", {
-              className: "file-source-view is-lightweight",
+              className: `file-source-view is-lightweight${wrapLines ? " is-wrapped" : ""}`,
               style: { ...FILE_CODE_STYLE, width: wrapLines ? "100%" : "max-content", minWidth: "100%", minHeight: "100%" },
-            }, React.createElement("div", { className: "file-source-lines" }, lightweightSourceRows(lines, { start: 2, end: 2 }, wrapLines)))
+            }, React.createElement("div", { className: "file-source-lines" }, lightweightSourceRows(lines, { start: 2, end: 2 })))
             : highlightedSourceView({ content, language: "text", prismReady: false, isDark, wrapLines, targetLines: { start: 2, end: 2 } });
           await page.setContent(`<style>
             ${sourceCss}

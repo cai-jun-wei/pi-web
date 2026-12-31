@@ -8,17 +8,20 @@ import type { CacheMissSummary } from "@/lib/transcript-notices";
 import { cacheMissSummaryText, TRANSCRIPT_NOTICE_WARNING_COLOR } from "./TranscriptNotices";
 
 /** Consecutive tool calls and thinking share one disclosure; prose stays outside. */
-export function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, cost, cacheMisses, reveal = false, children, t }: {
+export function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, cost, turnCost, cacheMisses, defaultExpanded = false, reveal = false, children, t }: {
   messageCount: number;
   toolCallCount: number;
   durationMs?: number;
   cost?: number;
+  turnCost?: number;
+  defaultExpanded?: boolean;
   cacheMisses?: CacheMissSummary;
   reveal?: boolean;
   children: ReactNode;
   t: Translate;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [manual, setExpanded] = useState<boolean>();
+  const expanded = manual ?? defaultExpanded;
   const contentId = useId();
   const open = expanded || reveal;
   const { ref: headerRef, holdPlace } = useFoldInPlace<HTMLDivElement>(open);
@@ -47,7 +50,7 @@ export function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, c
         aria-label={`${t("chat.processDetails")} · ${summary}`}
         onClick={() => {
           if (expanded) holdPlace();
-          setExpanded((value) => !value);
+          setExpanded(!expanded);
         }}
         style={{
           display: "flex",
@@ -65,7 +68,7 @@ export function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, c
           lineHeight: "16px",
           textAlign: "left",
         }}
-        title={t(open ? "chat.collapseProcess" : "chat.expandProcess")}
+        title={open ? t("chat.collapseProcess") : `${t("chat.expandProcess")}${turnCost === undefined ? "" : ` · $${turnCost.toFixed(4)}`}`}
       >
         <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0, transform: open ? "rotate(90deg)" : "none" }}>
           <polyline points="4 2.5 7.5 6 4 9.5" />

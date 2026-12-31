@@ -43,6 +43,7 @@ import { checkDirectoryPicker, createDirectoryPickerFixtures } from "./directory
 import { checkMissingCwdFork, createMissingCwdForkFixtures } from "./missing-cwd-fork.mjs";
 import { checkMissingCwdNewSession, createMissingCwdNewSessionFixtures } from "./missing-cwd-new-session.mjs";
 import { checkThemes } from "./themes.mjs";
+import { checkManyTabs } from "./many-tabs.mjs";
 import { checkBackButton } from "./back-button.mjs";
 import { checkPublishedPreviewId } from "./proxy-bypass.mjs";
 import { checkQuoteFilePreview, checkQuoteSelection } from "./quote-selection.mjs";
@@ -746,7 +747,17 @@ try {
     await checkFoldsFromAnywhere(page, thinking.last(), { block: "[data-thinking]", what: "long thinking" });
     // Progress text, including its long fence, stays outside the process groups.
     const longFence = page.locator(".markdown-code-block").filter({ hasText: "E2E long fence line" });
+    const longFenceLines = longFence.locator(".markdown-code-line");
+    const firstLineLeft = () => longFenceLines.first().locator(".markdown-code-line-text").evaluate((line) => line.getBoundingClientRect().left);
+    const openLeft = await firstLineLeft();
     await checkFoldsFromAnywhere(page, longFence.locator(".markdown-code-fold"), { block: ".markdown-code-block", what: "a long code block", inDetails: false });
+    assert.equal(await longFenceLines.count(), 3, "A folded code block must keep its first three lines");
+    assert.equal(await firstLineLeft(), openLeft, "Folding a code block must not move its text sideways");
+    const foldedFence = await longFence.evaluate((block) => ({
+      bottom: block.querySelector("pre").getBoundingClientRect().bottom,
+      lastLine: block.querySelector(".markdown-code-line:last-child").getBoundingClientRect().bottom,
+    }));
+    assert.ok(Math.abs(foldedFence.bottom - foldedFence.lastLine) <= 1, `A folded code block must end at its third line, got ${JSON.stringify(foldedFence)}`);
     await checkLongCards(page, { url: `${base}/?session=${LONG_CARDS}` });
     await page.goto(`${base}/?session=${RICH}`, { waitUntil: "domcontentloaded" });
     await processDetails.first().click();
@@ -916,6 +927,7 @@ try {
   await checkPanelSizes({ browser, base, project });
   await checkRowButtonFocus({ browser, base, session: BRANCH });
   await checkSavedLayout({ browser, base, project, session: { id: BRANCH, text: "Active branch answer" } });
+  await checkManyTabs({ browser, base, session: { id: BRANCH, text: "Active branch answer" } });
   await checkThemes({ browser, base, artifacts });
   await checkQuoteSelection({ browser, base, session: { id: BRANCH, text: "Active branch answer" } });
   await checkQuoteFilePreview({ browser, base, project, sessionId: BRANCH });

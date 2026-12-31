@@ -96,7 +96,7 @@ PI_WEB_PASSWORD='十分に長いランダムなパスワード' pi-web --hostnam
 
 パスワードは接続を暗号化しません。インターネット経由で使う場合は、リバースプロキシによる HTTPS か VPN を使い、プロキシのホスト名を `PI_WEB_ALLOWED_HOSTS` に追加してください。
 
-平文 HTTP ではブラウザーの接続は 6 本までなので、チャット、ターミナル、プレビューを多数開くとリクエストが待たされます。[Serving Pi Web over HTTP/2](./http2.md) を参照してください。
+Shared Worker に対応していないブラウザー（一部の Android ブラウザー）では、平文 HTTP でチャット、ターミナル、プレビューを多数開くとリクエストが待たされます。[Serving Pi Web over HTTP/2](./http2.md) を参照してください。
 
 ### Docker
 
@@ -155,7 +155,7 @@ node_modules/.bin/tsc --noEmit
 npm run lint
 ```
 
-通常の開発中は `next build` または `npm run build` を実行しないでください。`.next/` に書き込まれ、開発サーバーに影響する可能性があります。ビルドはリリース作業時にのみ実行してください。
+`npm run build` は `.next/` の本番ビルドを置き換えます。`npm start` のサーバーが動作中のチェックアウトでは実行しないでください。
 
 新機能に取りかかる前に、[Contributing](../CONTRIBUTING.md) で対象範囲とプルリクエスト前のチェック項目を確認してください。
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useI18n } from "./useI18n";
+import { useI18n } from "@/hooks/useI18n";
 import { canOpenFile } from "@/lib/file-open-policy";
 import { getFileDraft, isFileDraftDirty } from "@/lib/file-drafts";
 import { errorMessage } from "@/lib/errors";

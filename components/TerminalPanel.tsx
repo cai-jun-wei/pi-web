@@ -42,6 +42,9 @@ export function TerminalPanel({ tab, active, onNew, onRestart, onClosed, onClose
   const detachRef = useRef(() => {});
   const callbacksRef = useRef({ onClosed, onCloseError });
   callbacksRef.current = { onClosed, onCloseError };
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const wasActiveRef = useRef(active);
   const [status, setStatus] = useState<"connecting" | "ready" | "exited" | "error">("connecting");
   const [error, setError] = useState<string | null>(null);
   const [exitCode, setExitCode] = useState<number | null>(null);
@@ -122,6 +125,7 @@ export function TerminalPanel({ tab, active, onNew, onRestart, onClosed, onClose
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(container);
+    if (activeRef.current && (!restored || reconnectKey > 0) && shouldAutofocusTerminal()) terminal.focus();
     const screen = terminal.element?.querySelector<HTMLElement>(".xterm-screen");
     const detachTouchPaste = terminal.element && screen && terminal.textarea && window.matchMedia("(any-pointer: coarse)").matches
       ? attachTouchPaste(terminal.element, screen, terminal.textarea)
@@ -233,7 +237,6 @@ export function TerminalPanel({ tab, active, onNew, onRestart, onClosed, onClose
           setStatus("ready");
           fitAndResize();
           writer.resize(Math.max(2, terminal.cols), Math.max(2, terminal.rows));
-          if (shouldAutofocusTerminal() && container.offsetWidth && container.offsetHeight) terminal.focus();
         },
         down: () => {
           if (disposed || exited) return;
@@ -297,7 +300,9 @@ export function TerminalPanel({ tab, active, onNew, onRestart, onClosed, onClose
   }, [fontSize]);
 
   useEffect(() => {
-    if (active && shouldAutofocusTerminal()) terminalRef.current?.focus();
+    const becameActive = active && !wasActiveRef.current;
+    wasActiveRef.current = active;
+    if (becameActive && shouldAutofocusTerminal()) terminalRef.current?.focus();
   }, [active]);
 
   useEffect(() => {

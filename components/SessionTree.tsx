@@ -658,7 +658,10 @@ const SessionRowView = memo(function SessionRowView({
   const bookmarkColor = bookmarkColorOf(status.bookmarkColor);
   const bookmarkDescription = status.bookmarked ? bookmarkLabel(t, bookmarkColor) : null;
   const modelLabel = root.model ? `${providerName || root.model.provider} / ${root.model.modelId}` : null;
-  const tooltip = `${title}${modelLabel ? ` · ${modelLabel}` : ""}\n${projectPart}${details} · ${formatRelativeTime(root.modified, locale, nowDate)}${branch ? ` · ⑂ ${branch}` : ""}${bookmarkDescription ? `\n${bookmarkDescription}` : ""}`;
+  // The tree's clock ticks once a minute: a session used since the last tick is
+  // ahead of it, and would read "in 40 seconds".
+  const tooltipNow = new Date(Math.max(now, Date.parse(root.modified) || now));
+  const tooltip = `${title}${modelLabel ? ` · ${modelLabel}` : ""}\n${projectPart}${details} · ${formatRelativeTime(root.modified, locale, tooltipNow)}${branch ? ` · ⑂ ${branch}` : ""}${bookmarkDescription ? `\n${bookmarkDescription}` : ""}`;
 
   // The right column says the one thing worth knowing: awaiting input, else
   // running, else unread, else when (a pinned or recent row names its project

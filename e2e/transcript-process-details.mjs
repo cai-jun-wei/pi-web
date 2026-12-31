@@ -43,6 +43,8 @@ try {
       constructor(url) { super(); window.fixtureStream = this; }
       close() { this.readyState = 2; }
     }
+    // Exercise the direct EventSource path: this fixture has no shared worker server.
+    window.SharedWorker = undefined;
     window.EventSource = FixtureEventSource;
     window.emitAgentEvent = event => window.fixtureStream.onmessage({ data: JSON.stringify(event) });
     createRoot(document.getElementById('fixture')).render(<I18nProvider>
